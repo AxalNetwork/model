@@ -54,7 +54,7 @@ const result = shadowAnalysis({ trace, task, overlap, driver: { kind: 'scripted'
 // result.refused is null or one code, such as ANALYSIS_PERMISSION_INVENTED
 ```
 
-`shadowResearch` does the same for the research task that S01 and S06 suggest for the analyst (#104). **The mapping is an assumption and not a decision.**
+`shadowResearch` does the same for the research task that S01 and S06 suggest for the analyst (#104). This rehearsal uses a hypothetical mapping. A separate signed synthetic example exercises the task diagnostic with the other seven gates unchanged. The owner decision remains outstanding and the routing gate stays disabled. [Preflight example](../../src/inference/test/preflight.test.ts)
 Its evidence is structured, so code can check each claim:
 
 - The newest result holds. A plan or an estimate never counts as one.
