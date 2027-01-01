@@ -1,4 +1,6 @@
 /** Operator commands. Each one is local, and none can approve anything. See docs/operations/README.md. */
+import { localReleaseDigest, readSupportReport, supportReport } from './support.ts';
+import { suspendAsk } from './ask/index.ts';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -12,6 +14,9 @@ import { upgradeState } from './upgrade.ts';
 const USAGE = `Usage: npm run ops -- <command> [options]
   init                                        create empty state
   status                                      check the installation, and change nothing
+  support-report --incident <code> [--id <backup>]  print redacted local diagnostics
+  support-check --report <file>               validate a current report before review
+  suspend-ask --config <file>                 disable subsequent questions in a local configuration
   upgrade --id <name>                         bring older state up to date, after the backup <name>
   halt --reason <text>                        stop all work now
   backup --id <name>                          copy the state to backups/<name>
@@ -22,11 +27,15 @@ const USAGE = `Usage: npm run ops -- <command> [options]
   retire --revocations <file> [--days 30]     list backups that should be deleted
 Options: --dir <folder> (default .axal), --project <name>, --policy <version>, --actor <id>`;
 
-const { values: o, positionals } = parseArgs({ allowPositionals: true, options: {
+const args = () => parseArgs({ allowPositionals: true, options: {
   dir: { type: 'string', default: '.axal' }, project: { type: 'string', default: 'studioos-engineering' }, policy: { type: 'string', default: 'policy-unset' }, actor: { type: 'string', default: 'human:operator' },
   id: { type: 'string' }, reason: { type: 'string' }, approved: { type: 'string' }, revocations: { type: 'string' }, days: { type: 'string', default: '30' },
+  incident: { type: 'string' }, report: { type: 'string' }, config: { type: 'string' },
 } });
-const need = (name: 'id' | 'reason' | 'approved' | 'revocations'): string => { const v = o[name]; if (!v) throw new AxalError('USAGE', `--${name} is required`); return v; };
+let parsed: ReturnType<typeof args>;
+try { parsed = args(); } catch { console.error('USAGE: unknown or malformed option'); process.exit(2); }
+const { values: o, positionals } = parsed;
+const need = (name: 'id' | 'reason' | 'approved' | 'revocations' | 'incident' | 'report' | 'config'): string => { const v = o[name]; if (!v) throw new AxalError('USAGE', `--${name} is required`); return v; };
 const clock = systemClock;
 const operator = { project: o.project, policyVersion: o.policy, clock, actorId: o.actor };
 const path = join(o.dir, STATE_FILE);
@@ -64,6 +73,15 @@ const commands: Record<string, () => unknown> = {
   revoke: () => { const revocations = readRevocations(need('revocations')); refuseUnlessCurrent(readState(path, clock, stateSchema), ['current']); const db = openState(path, clock); try { return applyRevocations(db, { ...operator, revocations }); } finally { db.close(); } },
   withdrawn: () => readState(path, clock, withdrawnAuthority),
   retire: () => snapshotsToRetire(backups, { project: o.project, clock, revocations: readRevocations(need('revocations')), maxAgeMs: days() * 86_400_000 }),
+  'support-report': () => {
+    const incident = need('incident'), started = performance.now();
+    const checks = status(path, { clock, nodeVersion: process.version });
+    const backupDigest = o.id ? verifySnapshot(backupPath(), o.project).digest : null;
+    const releaseDigest = localReleaseDigest();
+    return supportReport({ incident, checks, elapsedMs: Math.round(performance.now() - started), node: process.versions.node, releaseDigest, backupDigest, clock });
+  },
+  'support-check': () => readSupportReport(need('report'), clock),
+  'suspend-ask': () => suspendAsk(need('config')),
 };
 try {
   const run = Object.hasOwn(commands, positionals[0] ?? '') ? commands[positionals[0] as string] : undefined;

@@ -5,7 +5,7 @@ manifest and the same commit, plus targets that the owner approved.
 
 | Requirement | Status |
 | --- | --- |
-| First run | [`drills/records/`](../../drills/records/), by the session that wrote the drills |
+| Historical author run | [`drills/records/`](../../drills/records/) covers an earlier manifest. Repeat it with the current one. |
 | Second run, by somebody else | **Missing** |
 | Recovery targets | **Owner decision pending** |
 
@@ -28,6 +28,7 @@ It lists everything that still blocks signoff, and fails until nothing does. A n
 issue. Do not edit a record: it carries its own digest. Add yours in a pull request, with your findings.
 
 The program cannot tell whether two labels are two people. The reviewer has to check that.
+Use `--simulated` for rehearsal records. CI is marked simulated automatically. These records are excluded from the two-operator requirement. The pilot support scenario has additional detection and verification measurements. [Pilot checklist](pilot-support.md#remaining-operator-checklist)
 
 ## What the drills show
 

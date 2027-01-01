@@ -10,7 +10,7 @@ import { SCENARIOS, type Scenario } from './scenarios.ts';
 
 const manifest = readManifest();
 const by = (operator: string) => ({ operator, sourceCommit: 'a'.repeat(40), cleanTree: true, clock: new ManualClock(T0) });
-const good: Scenario = async () => ({ observed: 'Fine', haltMs: 5, restoreMs: 9, lostRecords: 0, remainingRisk: 'None known' });
+const good: Scenario = async () => ({ observed: 'Fine', detectMs: 3, haltMs: 5, restoreMs: 9, verifyMs: 4, lostRecords: 0, remainingRisk: 'None known' });
 const all = Object.fromEntries(manifest.scenarios.map((s) => [s.id, good]));
 const resealed = (r: RunRecord, over: Partial<RunRecord>): RunRecord => { const { digest: _, ...rest } = { ...r, ...over }; return { ...rest, digest: digestOf(rest) }; };
 
@@ -45,7 +45,7 @@ test('an edited record, or one with a private path, is refused', async () => {
 test('signoff needs two operators, one manifest, one commit, clean trees and approved targets that were met', async () => {
   const a = await runDrills(all, manifest, by('operator-a'));
   const b = await runDrills(all, manifest, by('operator-b'));
-  const targets = (haltMs: number, restoreMs: number, maxLostRecords: number) => ({ ...manifest, targets: { state: 'approved' as const, haltMs, restoreMs, maxLostRecords } });
+  const targets = (haltMs: number, restoreMs: number, maxLostRecords: number) => ({ ...manifest, targets: { state: 'approved' as const, detectMs: 3, haltMs, restoreMs, verifyMs: 4, maxLostRecords } });
   assert.deepEqual(blockers(manifest, [a, b]), ['Recovery targets: owner decision pending.']);
   assert.deepEqual(blockers(targets(5, 9, 0), [a, b]), []);
   assert.equal(blockers(targets(4, 9, 0), [a, b]).length, 2 * manifest.scenarios.length);
@@ -61,16 +61,25 @@ test('signoff needs two operators, one manifest, one commit, clean trees and app
 });
 
 test('a time that nobody measured, or a scenario with two results, blocks signoff', async () => {
-  const ready = { ...manifest, targets: { state: 'approved' as const, haltMs: 5, restoreMs: 9, maxLostRecords: 0 } };
+  const ready = { ...manifest, targets: { state: 'approved' as const, detectMs: 3, haltMs: 5, restoreMs: 9, verifyMs: 4, maxLostRecords: 0 } };
   const a = await runDrills(all, manifest, by('operator-a'));
   const b = await runDrills(all, manifest, by('operator-b'));
-  const blank = resealed(b, { results: b.results.map((r) => ({ ...r, haltMs: null, restoreMs: null, lostRecords: null })) });
+  const blank = resealed(b, { results: b.results.map((r) => ({ ...r, detectMs: null, haltMs: null, restoreMs: null, verifyMs: null, lostRecords: null })) });
   const expected = manifest.scenarios.flatMap((s) => s.measures.map((m) => `operator-b: ${s.id} did not measure ${m}.`));
   for (const m of ['haltMs', 'restoreMs', 'lostRecords']) assert.ok(expected.some((e) => e.endsWith(`${m}.`)), m);
   assert.deepEqual(blockers(ready, [a, blank]), expected);
   const twice = resealed(b, { results: [...b.results, { ...(b.results[0] as RunRecord['results'][number]), status: 'failed' }] });
   assert.equal(blockers(ready, [a, twice]).length, 1);
   assert.throws(() => readRecord(twice), { code: 'RECORD_INVALID' });
+});
+
+test('two simulated role labels and CI cannot substitute for independent operators', async () => {
+  const ready = { ...manifest, targets: { state: 'approved' as const, detectMs: 3, haltMs: 5, restoreMs: 9, verifyMs: 4, maxLostRecords: 0 } };
+  const a = await runDrills(all, ready, { ...by('operator-a'), simulated: true });
+  const b = await runDrills(all, ready, { ...by('operator-b'), simulated: true });
+  const ci = await runDrills(all, ready, by('ci'));
+  assert.deepEqual(blockers(ready, [a, b, ci]), ['Two operators have not both run this manifest.', 'Simulated runs cannot supply independent operator approval.']);
+  assert.equal(ci.simulated, true);
 });
 
 test('the drills measure what the manifest asks for', async (t) => {

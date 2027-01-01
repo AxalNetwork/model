@@ -15,8 +15,9 @@ import { TASK_ID } from '../security/testing.ts';
 import { killedRun } from '../test/integration/first-run-world.ts';
 import { paidWorld } from '../test/integration/paid-world.ts';
 import { approvedPlan, decide, harness, request, rootTask, SyntheticExecutor, type Harness } from '../src/planner/testing.ts';
+import { pilotSupport } from './pilot.ts';
 
-export type Observation = { observed: string; haltMs: number | null; restoreMs: number | null; lostRecords: number | null; remainingRisk: string };
+export type Observation = { observed: string; haltMs: number | null; restoreMs: number | null; lostRecords: number | null; remainingRisk: string; detectMs?: number | null; verifyMs?: number | null };
 export type Scenario = (dir: string) => Promise<Observation>;
 
 const DAY = 86_400_000;
@@ -393,4 +394,5 @@ export const SCENARIOS: Readonly<Record<string, Scenario>> = {
   'clean-install': cleanInstall, 'emergency-stop': emergencyStop, 'tool-revocation': toolRevocation, 'old-lease': oldLease, 'missing-backup': missingBackup,
   'interrupted-restore': interruptedRestore, 'revoked-source': revokedSource, 'corrupted-state': corruptedState, 'corrupted-index': corruptedIndex, 'stale-model': staleModel,
   'no-network': noNetwork, 'notifications-unavailable': notifications, 'cost-reconciliation': costs, 'interrupted-call': interruptedCall, 'interrupted-model-run': interruptedModelRun, 'evidence-quarantine': quarantine, 'backup-retention': backupRetention,
+  'pilot-support': pilotSupport,
 };

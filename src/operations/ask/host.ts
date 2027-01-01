@@ -1,9 +1,9 @@
 /** What the host decides before any question: which snapshot, which reader, and whether the service is on. */
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { AxalError, compileSchema, describe, nowUtc, type Clock } from '#shared';
 import { Graph } from '../../graph/index.ts';
-import { evaluateRights, privateFile, readPrivate, verifyLedger, type LedgerEntry, type RightsDecision } from '../../intake/index.ts';
+import { evaluateRights, privateFile, readPrivate, verifyLedger, writePrivate, type LedgerEntry, type RightsDecision } from '../../intake/index.ts';
 import { GenerationStore, ReadOnlyGit, verifyManifest, type Manifest } from '../../mirror/index.ts';
 import { EvidenceStore, type Filter, type Reader } from '../../retrieval/index.ts';
 import type { ReasonCode } from './result.ts';
@@ -39,13 +39,26 @@ export class Abstain extends Error {
   constructor(reason: ReasonCode) { super(reason); this.reason = reason; }
 }
 
-export function readConfig(path: string): AskConfig {
+function parseConfig(path: string): AskConfig {
   let value: unknown;
   try { value = JSON.parse(readPrivate(path).toString('utf8')); } catch { throw new AxalError('CONFIG_INVALID', 'the configuration is missing, is not JSON, or lies inside a Git folder'); }
   const issues = configIssues(value);
   if (issues.length) throw new AxalError('CONFIG_INVALID', describe(issues));
-  const c = value as AskConfig, at = (p: string): string => resolve(dirname(path), p);
+  return value as AskConfig;
+}
+
+export function readConfig(path: string): AskConfig {
+  const c = parseConfig(path), at = (p: string): string => resolve(dirname(path), p);
   return { ...c, graph: at(c.graph), source: at(c.source), index: at(c.index), access: at(c.access), operations: c.operations === null ? null : at(c.operations) };
+}
+
+/** Switch off subsequent questions without resolving or opening any of the configured stores. */
+export function suspendAsk(path: string): { state: 'suspended'; changed: boolean } {
+  try {
+    const file = privateFile(path), config = parseConfig(file);
+    if (config.enabled) writePrivate(dirname(file), basename(file), { ...config, enabled: false });
+    return { state: 'suspended', changed: config.enabled };
+  } catch { throw new AxalError('CONFIG_INVALID', 'the private question configuration could not be suspended'); }
 }
 
 /** One opened snapshot. Everything in it is read-only and belongs to the one pinned commit. */
