@@ -8,6 +8,7 @@ import { delimiter, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AxalError, digestOf, nowUtc, type Clock, type Sha256Digest } from '#shared';
 import { Git } from './git.ts';
+import { isolationInventory } from './isolation.ts';
 import type { Owners } from './owners.ts';
 import { gitProblems, structureProblems, type Plan, type Rehearsed } from './plan.ts';
 import { judgeTests, readLines, type StepState, type Tests } from './results.ts';
@@ -25,8 +26,6 @@ export const NODES = ['22.24.0', '24.24.0'] as const;
 const REPORTER = fileURLToPath(new URL('./reporter.mjs', import.meta.url));
 const TREE = 'tree', JOURNAL = 'journal.json';
 const LOOPBACK = fileURLToPath(new URL('../loopback.py', import.meta.url));
-/** The same files as in the isolation step of ci.yml. A test compares them. */
-export const isolationGlobs = ['src/sandbox/**/*.test.ts', 'src/github/handoff/**/*.test.ts', 'src/runner/**/*.test.ts', 'adapters/local/**/confine*.test.ts'];
 
 export type RehearseOptions = {
   repository: string; folder: string; plan: Plan; owners: Owners; clock: Clock;
@@ -91,7 +90,7 @@ export class Rehearsal {
     const expected = this.#done()?.commit ?? this.#o.plan.base.commit;
     this.#git.run(['merge', '--abort']);
     if (this.#git.commit('HEAD') !== expected || !this.#git.isClean()) { this.#git.text('reset', '--hard', '--quiet', expected); this.#git.text('clean', '-fdq'); }
-    for (const s of this.#j.steps) if (s.state === 'running') reset(s);
+    for (const s of this.#j.steps) if (s.state === 'running' || (s.state === 'passed' && testSteps.has(s.id) && !s.tests?.terminal)) reset(s);
     this.#save();
   }
 
@@ -175,14 +174,16 @@ export class Rehearsal {
     if (s.id === 'validate' && scripts['check'] !== 'npm run validate && npm run fixtures && npm run typecheck && npm test') { s.state = 'incomplete'; s.reasons = ['CHECK_CHANGED']; return; }
     const quoted = (x: string): string => `'${x.replaceAll("'", `'\\''`)}'`, testing = test.replace(' --test ', ` --test ${reporting.map(quoted).join(' ')} `);
     const root = process.getuid?.() === 0, sudo = root ? '' : 'sudo -n ';
+    const isolation = s.id === 'isolation' ? isolationInventory(this.#tree) : null;
     const commands: Record<StepId, [shown: string, real: string]> = {
       install: ['npm ci', 'npm ci --prefer-offline --no-audit --no-fund'], validate: ['npm run validate', 'npm run validate'], fixtures: ['npm run fixtures', 'npm run fixtures'], typecheck: ['npm run typecheck', 'npm run typecheck'],
-      test: ['npm test', testing], isolation: ['the isolation step of ci.yml', `${sudo}env "PATH=$PATH" AXAL_REQUIRE_SANDBOX=1 node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts --test ${[...reporting, ...isolationGlobs].map(quoted).join(' ')}`],
+      test: ['npm test', testing], isolation: ['the isolation inventory in ci.yml', `${sudo}env "PATH=$PATH" AXAL_REQUIRE_SANDBOX=1 AXAL_REQUIRE_PYTHON=1 node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts --test ${[...reporting, ...(isolation?.files ?? [])].map(quoted).join(' ')}`],
       offline: ['npm test, without a network interface', root ? `unshare --net -- sh -c ${quoted(`python3 -I ${quoted(LOOPBACK)} && ${testing}`)}` : `sudo -n unshare --net -- sh -c 'python3 -I "$1" && exec sudo -n -u "$2" env "PATH=$3" AXAL_REQUIRE_PYTHON=1 sh -c "$4"' sh ${quoted(LOOPBACK)} "$USER" "$PATH" ${quoted(testing)}`],
       drills: ['npm run drills -- --operator ci', 'npm run drills -- --operator ci'], clean: ['git status --porcelain', 'test -z "$(git status --porcelain)"'],
     };
-    const isTest = s.id === 'test' || s.id === 'isolation' || s.id === 'offline';
+    const isTest = testSteps.has(s.id);
     s.command = commands[s.id][0];
+    if (isolation?.inventoryChanged) { s.state = 'incomplete'; s.reasons = ['TEST_INVENTORY_CHANGED']; return; }
     if (isTest && s.id !== 'isolation' && !test.includes(' --test ')) { s.state = 'incomplete'; s.reasons = ['TEST_COMMAND_UNKNOWN']; return; }
     rmSync(results, { force: true });
     const began = this.#o.clock.nowMs();
@@ -193,11 +194,14 @@ export class Rehearsal {
     if (this.#o.signal?.aborted) { reset(s); this.#save(); this.#stopped(); }
     s.exit = r.exit; s.ms = Math.max(0, this.#o.clock.nowMs() - began);
     if (!isTest) { s.state = r.exit === 0 ? 'passed' : 'failed'; s.reasons = r.exit === 0 ? [] : ['EXIT_NOT_ZERO']; return; }
-    const globs = s.id === 'isolation' ? isolationGlobs : [...test.matchAll(/"([^"]+\.test\.ts)"/g)].map((m) => m[1]!);
-    const files = [...new Set(globs.flatMap((g) => globSync(g, { cwd: this.#tree, exclude: (f) => f === 'node_modules' })))].sort();
+    const globs = [...test.matchAll(/"([^"]+\.test\.ts)"/g)].map((m) => m[1]!);
+    const expected = isolation ?? {
+      files: [...new Set(globs.flatMap((g) => globSync(g, { cwd: this.#tree, exclude: (f) => f === 'node_modules' })))].sort(),
+      required: this.#o.plan.requiredTests,
+    };
     let lines: ReturnType<typeof readLines> = [];
     try { lines = readLines(readFileSync(results, 'utf8')); } catch { /* No results at all: every file is silent. */ }
-    const judged = judgeTests(r.exit, lines, { files, required: this.#o.plan.requiredTests, all: s.id !== 'isolation' });
+    const judged = judgeTests(r.exit, lines, expected);
     Object.assign(s, judged);
   }
   #stopped(): void { if (this.#o.signal?.aborted) throw new AxalError('CANCELLED', 'stopped. The same command goes on from here'); }
@@ -223,14 +227,35 @@ export function readJournal(path: string): Journal {
 }
 
 type Verdict = Pick<Receipt, 'verdict' | 'reasons' | 'versions'>;
+const testSteps = new Set<StepId>(['test', 'isolation', 'offline']);
+function stepProblem(steps: readonly Step[], node: string, id: StepId): string | null {
+  const found = steps.filter((s) => s.node === node && s.id === id);
+  const s = found[0];
+  if (found.length > 1) return 'DUPLICATE';
+  if (!s || s.state !== 'passed') return (s?.state ?? 'missing').toUpperCase();
+  if (s.exit !== 0 || s.reasons.length || s.silent.length) return 'INCONSISTENT_RESULT';
+  const t = s.tests;
+  if (testSteps.has(id) && (!t?.terminal || !Number.isSafeInteger(t.passed) || t.passed <= 0 ||
+    !Number.isSafeInteger(t.files) || t.files <= 0 || t.failed !== 0 || t.skipped !== 0 || t.cancelled !== 0 || t.todo !== 0)) return 'INCOMPLETE_TEST_EVIDENCE';
+  return null;
+}
 /** Green needs every pull request in the tree and every step of both versions of Node. Nothing that is missing counts as passed. */
 export function verdictOf(r: Pick<Receipt, 'joined' | 'steps'>): Verdict {
-  const reasons: string[] = [], versions = NODES.filter((n) => STEPS.every((id) => r.steps.some((s) => s.node === n && s.id === id && s.state === 'passed')));
+  const reasons: string[] = [], versions = NODES.filter((n) => STEPS.every((id) => !stepProblem(r.steps, n, id)));
   for (const x of r.joined) if (x.result !== 'merged' && x.result !== 'contained') reasons.push(`${x.result.toUpperCase()}_${x.pull}`);
-  for (const n of NODES) for (const id of STEPS) { const s = r.steps.find((y) => y.node === n && y.id === id); if (s?.state !== 'passed') reasons.push(`${(s?.state ?? 'missing').toUpperCase()}: ${id} on ${n}`); }
-  // Another number of tests on the other version means that one of them did not run everything.
-  const names = new Set(r.steps.filter((s) => s.id === 'test' && s.tests).map((s) => s.tests!.digest));
-  if (names.size > 1) reasons.push('TESTS_DIFFER_BETWEEN_VERSIONS');
+  for (const n of NODES) for (const id of STEPS) {
+    const problem = stepProblem(r.steps, n, id);
+    if (problem) reasons.push(`${problem}: ${id} on ${n}`);
+  }
+  for (const id of testSteps) {
+    const names = new Set(r.steps.filter((s) => s.id === id && s.tests).map((s) => s.tests!.digest));
+    if (names.size > 1) reasons.push(id === 'test' ? 'TESTS_DIFFER_BETWEEN_VERSIONS' : `TESTS_DIFFER_BETWEEN_VERSIONS: ${id}`);
+  }
+  if (r.steps.some((s) => {
+    if (s.id !== 'offline' || !s.tests) return false;
+    const regular = r.steps.find((step) => step.node === s.node && step.id === 'test')?.tests;
+    return regular && regular.digest !== s.tests.digest;
+  })) reasons.push('OFFLINE_TESTS_DIFFER');
   const red = r.steps.some((s) => s.state === 'failed') || r.joined.some((x) => x.result === 'conflict' || x.result === 'held');
   return { verdict: !reasons.length ? 'green' : red ? 'red' : 'incomplete', reasons, versions };
 }

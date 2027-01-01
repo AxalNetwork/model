@@ -60,8 +60,14 @@ async function main(args: string[]): Promise<number> {
     return found;
   }
   if (command === 'report') {
-    const saved = existsSync(v.receipt) ? json(v.receipt) as Receipt : null, receipt = saved?.planDigest === plan.digest ? readReceipt(saved, plan, git) : null;
-    if (saved && !receipt) console.log('The saved receipt belongs to another plan, so it is not used.');
+    const saved = existsSync(v.receipt) ? json(v.receipt) as Receipt : null;
+    let receipt: Receipt | null = null;
+    if (saved) {
+      if (saved.planDigest !== plan.digest) console.log('The saved receipt belongs to another plan, so it is not used.');
+      else if (Array.isArray(saved.steps) && saved.steps.some((step) => step.tests && step.state === 'passed' && !step.tests.terminal)) {
+        console.log('The saved receipt predates terminal test evidence. Rehearse again to use it for the review queue.');
+      } else receipt = readReceipt(saved, plan, git);
+    }
     writeFileSync(v.out ?? PLACES.report, renderReport(plan, receipt));
     const all = readiness(plan, receipt && rehearsedFrom(receipt)); for (const s of ['ready_to_merge', 'ready_for_review', 'blocked'] as const) console.log(`${s}: ${all.filter((x) => x.state === s).map((x) => x.number).join(', ') || 'none'}`);
     return 0;

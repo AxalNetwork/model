@@ -9,9 +9,10 @@ import { Git } from '../../scripts/integration/git.ts';
 import { issuesOf, reviewsOf, takeSnapshot, type Get } from '../../scripts/integration/github.ts';
 import { readOwners } from '../../scripts/integration/owners.ts';
 import { buildPlan, checkProblem, gitProblems, liveProblems, readiness, readPlan, readSnapshot, REQUIRED_CHECKS, structureProblems, type Check, type LivePull, type Order, type Plan, type Snapshot } from '../../scripts/integration/plan.ts';
-import { clean, isolationGlobs, NODES, readReceipt, Rehearsal, rehearsedFrom, sealReceipt, STEPS, verdictOf, type Receipt, type Step } from '../../scripts/integration/rehearse.ts';
+import { isolationInventory } from '../../scripts/integration/isolation.ts';
+import { clean, NODES, readReceipt, Rehearsal, rehearsedFrom, sealReceipt, STEPS, verdictOf, type Receipt, type Step } from '../../scripts/integration/rehearse.ts';
 import { renderReport } from '../../scripts/integration/report.ts';
-import { judgeTests, type FileLine, type TestLine } from '../../scripts/integration/results.ts';
+import { judgeTests, readLines, type FileLine, type TestLine } from '../../scripts/integration/results.ts';
 
 const NOW = '2026-12-28T10:00:00.000Z', clock = new ManualClock(NOW), ROOT = new URL('../../', import.meta.url).pathname;
 const owners = readOwners(readFileSync(join(ROOT, 'AGENTS.md'), 'utf8'));
@@ -225,7 +226,9 @@ test('failed, skipped, silent and missing tests are never a pass', { skip: !know
     state(`${GOOD} test('bad', () => { throw new Error('no'); });`), state(`${GOOD} test('later', { skip: true }, () => {});`), state('export {};'), state(GOOD, {}, ['src/gone.test.ts']), state(GOOD, { check: `${CHECK} && npm run new` }),
     state(`${GOOD} test('open', { todo: true }, () => {});`),
   ]);
-  assert.deepEqual(all, [['failed', ['EXIT_NOT_ZERO', 'TEST_FAILED']], ['incomplete', ['TEST_SKIPPED']], ['incomplete', ['FILE_WITHOUT_RESULT']], ['incomplete', ['REQUIRED_TEST_MISSING']], ['passed', []], ['incomplete', ['TEST_TODO']]]);
+  assert.deepEqual(all, [['failed', ['EXIT_NOT_ZERO', 'TEST_FAILED']], ['incomplete', ['TEST_SKIPPED']],
+    ['incomplete', ['NO_TESTS_PASSED', 'TEST_SUMMARY_MISSING_OR_INCONSISTENT', 'FILE_WITHOUT_RESULT']],
+    ['incomplete', ['REQUIRED_TEST_MISSING']], ['passed', []], ['incomplete', ['TEST_TODO']]]);
 });
 
 test('tests that a file takes from a helper count for that file', { skip: !known && 'this version of Node is not one of CI' }, async (t) => {
@@ -254,21 +257,56 @@ test('stopping during a test ends it, and the next start repeats only that step'
 test('an exit code of 0 with a cancelled or absent result is not a pass', () => {
   const line = (over: Partial<TestLine> = {}): TestLine => ({ file: 'a.test.ts', name: 'one', depth: 0, suite: false, state: 'passed', ...over }), files = ['a.test.ts'];
   const done: FileLine = { started: 'a.test.ts', passed: 1 };
-  const judge = (lines: (TestLine | FileLine)[], expected = files): string => judgeTests(0, lines, { files: expected, required: [], all: true }).state;
-  assert.equal(judge([line(), done]), 'passed'); assert.equal(judge([line(), done, line({ name: 'two', state: 'cancelled' })]), 'failed'); assert.equal(judge([]), 'incomplete');
+  const summary = { summary: { tests: 1, passed: 1, failed: 0, skipped: 0, cancelled: 0, todo: 0, suites: 0 } };
+  const judge = (lines: (TestLine | FileLine | typeof summary)[], expected = files): string => judgeTests(0, lines, { files: expected, required: [] }).state;
+  assert.equal(judge([line(), done, summary]), 'passed');
+  assert.equal(judge([line(), done, line({ name: 'two', state: 'cancelled' }), summary]), 'failed');
+  assert.equal(judge([line(), done]), 'incomplete');
+  assert.equal(judge([line(), done, summary, summary]), 'incomplete');
+  assert.equal(judge([line(), done, { summary: { ...summary.summary, passed: 2 } }]), 'incomplete');
+  assert.equal(judge([]), 'incomplete');
   assert.equal(judge([line(), done], ['a.test.ts', 'b.test.ts']), 'incomplete'); assert.equal(judge([line({ name: 'a.test.ts' })]), 'incomplete', 'a file that ran without a test');
   assert.equal(judge([line(), { ...done, passed: 0 }]), 'incomplete', 'a file whose tests were all skipped');
+  assert.throws(() => readLines('{"started":"a.test.ts","passed":-1}\n'), /Invalid test result/);
+  assert.throws(() => readLines('{"name":"a","state":"passed"}\n'), /Invalid test result/);
+});
+
+test('the real reporter preserves omitted suites and needs the named case', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'axal-results-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = 'example.test.mjs', reporter = new URL('../../scripts/integration/reporter.mjs', import.meta.url).pathname;
+  const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+  const report = (source: string) => {
+    writeFileSync(join(dir, file), `import { describe, test } from 'node:test';\n${source}`);
+    const r = spawnSync(process.execPath, ['--test', `--test-reporter=${reporter}`, file], { cwd: dir, encoding: 'utf8', env });
+    assert.equal(r.status, 0, r.stderr);
+    return judgeTests(r.status, readLines(r.stdout), { files: [file], required: [file], cases: [{ file, name: 'required' }] });
+  };
+  assert.equal(report("describe('group', () => test('required', () => {}));").state, 'passed');
+  assert.deepEqual(report("test('required', () => {}); describe.skip('missing', () => {}); describe.todo('later', () => {});").reasons,
+    ['TEST_SKIPPED', 'TEST_TODO']);
+  assert.deepEqual(report("test('renamed', () => {});").reasons, ['REQUIRED_CASE_MISSING']);
 });
 
 const green = (p: Plan): Receipt => sealReceipt({ schemaVersion: 'axal.integration-receipt/1', planDigest: p.digest, base: p.base, batches: ['all'], joined: p.pulls.map((x) => ({ pull: x.number, head: x.head, result: 'merged', commit: x.head, tree: x.tree, conflicts: [], through: null, because: [] })), result: { commit: p.pulls.at(-1)!.head, tree: p.pulls.at(-1)!.tree }, startedAt: NOW, finishedAt: NOW,
-  steps: NODES.flatMap((node) => STEPS.map((id): Step => ({ id, node, command: id, state: 'passed', exit: 0, ms: 1, tests: id === 'test' ? { files: 1, passed: 1, failed: 0, skipped: 0, cancelled: 0, todo: 0, digest: digestOf('x') } : null, reasons: [], silent: [] }))) });
+  steps: NODES.flatMap((node) => STEPS.map((id): Step => ({ id, node, command: id, state: 'passed', exit: 0, ms: 1, tests: ['test', 'offline', 'isolation'].includes(id) ? { files: 1, passed: 1, failed: 0, skipped: 0, cancelled: 0, todo: 0, digest: digestOf('x'), terminal: true } : null, reasons: [], silent: [] }))) });
 
 test('green needs every step on both versions and the same tests on both', (t) => {
   const w = new World(t); w.pull(1, { 'one.md': '1' }); const r = green(w.plan());
   assert.equal(r.verdict, 'green');
   for (let i = 0; i < r.steps.length; i += 1) for (const state of ['unavailable', 'incomplete', 'failed'] as const) assert.notEqual(verdictOf({ joined: r.joined, steps: r.steps.map((s, j) => (j === i ? { ...s, state } : s)) }).verdict, 'green');
   assert.notEqual(verdictOf({ joined: r.joined, steps: r.steps.slice(1) }).verdict, 'green');
-  assert.deepEqual(verdictOf({ joined: r.joined, steps: r.steps.map((s) => (s.node === NODES[1] && s.tests ? { ...s, tests: { ...s.tests, digest: digestOf('y') } } : s)) }).reasons, ['TESTS_DIFFER_BETWEEN_VERSIONS']);
+  const verdict = (steps: Step[]) => verdictOf({ joined: r.joined, steps });
+  assert.deepEqual(verdict(r.steps.map((s) => s.node === NODES[1] && s.tests ? { ...s, tests: { ...s.tests, digest: digestOf('y') } } : s)).reasons,
+    ['TESTS_DIFFER_BETWEEN_VERSIONS', 'TESTS_DIFFER_BETWEEN_VERSIONS: isolation', 'TESTS_DIFFER_BETWEEN_VERSIONS: offline']);
+  const changed = (over: Partial<Step>) => r.steps.map((s) => s.id === 'test' && s.node === NODES[0] ? { ...s, ...over } : s);
+  const good = r.steps.find((s) => s.id === 'test')!.tests!;
+  const { terminal: _, ...withoutTerminal } = good;
+  for (const tests of [null, { ...good, skipped: 1 }, { ...good, passed: 0 }, withoutTerminal]) {
+    assert.equal(verdict(changed({ tests })).verdict, 'incomplete');
+  }
+  assert.equal(verdict([...r.steps, r.steps[0]!]).verdict, 'incomplete');
+  assert.ok(verdict(changed({ tests: { ...good, digest: digestOf('other') } })).reasons.includes('OFFLINE_TESTS_DIFFER'));
 });
 
 test('a receipt for another plan, commit or tree, or with an edited verdict, is refused', (t) => {
@@ -322,10 +360,19 @@ test('a pull request may go into the branch of one it rests on, can be reviewed,
   const real = readiness(p, rehearsedFrom(green(p)))[2]!; assert.deepEqual([real.state, real.reasons], ['ready_for_review', ['NEEDS_2', 'GOES_INTO_2']]);
 });
 
-test('the isolation tests are those that CI requires, and the step without a network keeps only loopback', () => {
+test('each CI matrix requires the isolation inventory, and the offline rerun keeps only loopback', (t) => {
   const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'), line = (part: string): string => ci.split('\n').find((x) => x.includes(part)) ?? '';
-  assert.deepEqual([...line('AXAL_REQUIRE_SANDBOX=1').matchAll(/"([^"]+\.test\.ts)"/g)].map((m) => m[1]), isolationGlobs);
+  assert.deepEqual([...line('node: [').matchAll(/'([^']+)'/g)].map((m) => m[1]), NODES);
+  assert.match(line('scripts/check-isolation.ts'), /AXAL_REQUIRE_SANDBOX=1 AXAL_REQUIRE_PYTHON=1/);
+  assert.doesNotMatch(ci, /hashFiles\(/);
   assert.match(line('unshare --net'), /^ +run: sudo unshare --net -- sh -c 'python3 -I scripts\/loopback\.py && exec sudo -u /);
+  const own = isolationInventory(ROOT);
+  assert.equal(own.inventoryChanged, false);
+  assert.ok(own.cases.some((x) => x.file === 'adapters/local/test/confine.test.ts' && x.name === 'nothing gets out'));
+  const w = new World(t, Object.fromEntries(own.required.filter((f) => f !== 'adapters/local/test/confine.test.ts').map((file) => [file, ''])));
+  const missing = isolationInventory(w.dir);
+  assert.equal(missing.inventoryChanged, true);
+  assert.ok(missing.required.includes('adapters/local/test/confine.test.ts'));
 });
 
 test('a commit with a known fault is left out with what rests on it, the rest is tested, and a new commit comes back', (t) => {
@@ -382,8 +429,8 @@ test('the steps are those of ci.yml', () => {
   const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8'), source = readFileSync(join(ROOT, 'scripts/integration/rehearse.ts'), 'utf8');
   assert.deepEqual([...ci.matchAll(/^ {6}- (?:run|name|uses): (.*?)(?: #.*)?$/gm)].map((m) => m[1]!.replace(/@.*/, '')), ['actions/checkout', 'actions/setup-node', 'npm ci', 'npm run check', 'Isolation tests', 'Test again without a network interface', 'Rehearse recovery', 'The working tree is unchanged'], 'a new step of CI also has to be added to the rehearsal');
   assert.deepEqual(/node: \[(.*)\]/.exec(ci)![1]!.split(', ').map((x) => x.replaceAll("'", '')), [...NODES]);
-  for (const part of ['"src/sandbox/**/*.test.ts" "src/github/handoff/**/*.test.ts" "src/runner/**/*.test.ts"', 'AXAL_REQUIRE_SANDBOX=1', 'npm run drills -- --operator ci']) assert.ok(ci.includes(part));
-  for (const part of ['AXAL_REQUIRE_SANDBOX=1', 'npm run drills -- --operator ci', "'src/runner/**/*.test.ts'"]) assert.ok(source.includes(part));
+  for (const part of ['scripts/check-isolation.ts', 'AXAL_REQUIRE_SANDBOX=1', 'npm run drills -- --operator ci']) assert.ok(ci.includes(part));
+  for (const part of ['AXAL_REQUIRE_SANDBOX=1', 'npm run drills -- --operator ci', 'isolationInventory(this.#tree)']) assert.ok(source.includes(part));
   assert.equal((JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: { check: string } }).scripts.check, CHECK);
 });
 
