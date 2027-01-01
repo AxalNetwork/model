@@ -45,6 +45,16 @@ test('an approval is worth nothing without the approver\'s own signature', () =>
   assert.equal(refusedCode(w, good), null, 'admitting the same grant again changes nothing');
 });
 
+test('path grants and signed requests reject nonportable path names', () => {
+  const w = new World(), { grant } = w.issue('agent:reader-1', read);
+  for (const id of ['C:/example', 'cloudflare-worker/src/example\n.ts', 'cloudflare-worker/src/example\u202e.ts']) {
+    const invalid = w.grant('agent:reader-1', { ...read, resources: [{ type: 'path', id }] });
+    assert.equal(refusedCode(w, w.bundle(invalid)), 'GRANT_INVALID');
+    const answered = w.engine.authorize(w.signed(grant, 'source.read', { ...file, id }));
+    assert.ok(!answered.allowed && answered.code === 'REQUEST_INVALID');
+  }
+});
+
 test('a backdated or future decision is refused', () => {
   const w = new World();
   const grant = w.grant('agent:reader-1', read);

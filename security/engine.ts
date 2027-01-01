@@ -55,7 +55,8 @@ export const covers = (grant: Resource, use: Resource): boolean =>
 
 /** Repository paths follow the shared rule: relative, no dot segments, no backslash. */
 export const isSafePath = (path: string): boolean =>
-  path.length > 0 && path.length <= 1024 && !path.startsWith('/') && !path.includes('\\') && !path.replace(/\/$/, '').split('/').some((s) => s === '' || s === '.' || s === '..');
+  path.length > 0 && path.length <= 1024 && !/^(?:\/|[a-z]:)/i.test(path) && !/[\\\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(path) &&
+  !path.replace(/\/$/, '').split('/').some((s) => s === '' || s === '.' || s === '..');
 
 const approvalCode: Record<Refusal, Denial> = {
   NOT_APPROVED: 'APPROVAL_REQUIRED', EXPIRED: 'APPROVAL_EXPIRED', SUBJECT_CHANGED: 'APPROVAL_STALE', ACTION_NOT_GRANTED: 'APPROVAL_REQUIRED',

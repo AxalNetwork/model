@@ -12,11 +12,14 @@ export type UntrustedResult = { trust: 'untrusted'; toolId: string; dataClass: s
 export async function readBounded(response: ExchangeResponse, maxBytes: number): Promise<unknown> {
   const chunks: Uint8Array[] = [];
   let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.byteLength;
-    if (size > maxBytes) refuseTool('RESPONSE_TOO_LARGE', `the response is larger than ${maxBytes} bytes`);
-    chunks.push(chunk);
-  }
+  try {
+    for await (const chunk of response.body) {
+      size += chunk.byteLength;
+      if (size > maxBytes) break;
+      chunks.push(Uint8Array.from(chunk));
+    }
+  } catch { return refuseTool('TRANSPORT_FAILED', 'the response stream could not be read'); }
+  if (size > maxBytes) refuseTool('RESPONSE_TOO_LARGE', `the response is larger than ${maxBytes} bytes`);
   try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))); } catch { return refuseTool('RESPONSE_MALFORMED', 'the response is not UTF-8 JSON'); }
 }
 

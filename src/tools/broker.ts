@@ -2,9 +2,9 @@ import {
   AxalError, canonicalize, deriveId, digestOf, linkTo, nowUtc, RecordStore, scanValue, seal,
   type Clock, type Database, type Decision, type Migration, type OperationReceipt,
 } from '#shared';
-import { requestId, type AuthorizationRequest, type Denial, type PolicyEngine } from '../../security/index.ts';
+import { DENIALS, requestId, type AuthorizationRequest, type Denial, type PolicyEngine } from '../../security/index.ts';
 import { connectionRefusal } from './connection.ts';
-import { validatorFor, type ConnectionPort, type ToolCall, type ToolRefusal, type ToolRegistration, type ToolTransport } from './contract.ts';
+import { TOOL_REFUSALS, validatorFor, type ConnectionPort, type ExchangeResponse, type ToolCall, type ToolRefusal, type ToolRegistration, type ToolTransport } from './contract.ts';
 import { checkedOutput, readBounded, rpcResult, type UntrustedResult } from './output.ts';
 import type { ToolRegistry } from './registry.ts';
 
@@ -31,6 +31,25 @@ export type BrokerOptions = { db: Database; clock: Clock; engine: PolicyEngine; 
 
 /** Failures of a read that another attempt may fix. An effect is never attempted twice. */
 const RETRYABLE = new Set(['SERVER_ERROR', 'TRANSPORT_FAILED', 'TIMEOUT']);
+const REFUSALS = new Set<string>([...TOOL_REFUSALS, ...DENIALS]);
+const refusalCode = (error: unknown): ToolRefusal | Denial =>
+  error instanceof AxalError && REFUSALS.has(error.code) ? error.code as ToolRefusal | Denial : 'TRANSPORT_FAILED';
+
+/** Walk parsed JSON without recursing on a server-controlled nesting depth. */
+function containsCredential(value: unknown, credential: string): boolean {
+  const pending = [value];
+  while (pending.length) {
+    const item = pending.pop();
+    if (typeof item === 'string' && item.includes(credential)) return true;
+    if (item !== null && typeof item === 'object') {
+      for (const [key, nested] of Object.entries(item)) {
+        if (key.includes(credential)) return true;
+        pending.push(nested);
+      }
+    }
+  }
+  return false;
+}
 
 /**
  * The id of a tool request covers the registration, the arguments and the intent. Signing the request
@@ -59,7 +78,7 @@ export class ToolBroker {
     let key: string;
     try {
       r = this.#registration(call.toolId);
-      this.#checkCall(call, r);
+      call = this.#checkedCall(call, r);
       this.#checkConnection(r);
       key = this.operationKey(call.signed.request.taskId, call.signed.request.principalId, call.idempotencyKey);
     } catch (error) { return this.#refused(call, null, error, startedAt, 1); }
@@ -96,6 +115,7 @@ export class ToolBroker {
         const result = await this.#exchange(r, use.receipt.entry.digest, 'tools/call', { name: r.tool.name, arguments: call.args, _meta: { idempotencyKey: key } }, call.signed.request.id, signal, (raw) => checkedOutput(raw, r), () => { this.#dispatch(key, use); sent = true; sends += 1; });
         const billed = r.cost.micros * sends; // an attempt that ended before the call costs nothing
         return this.#db.transaction(() => {
+          this.#checkAuthority(r, use.receipt.entry.digest);
           if (!this.#finish(key, use, 'done')) throw new AxalError('RECONCILIATION_REQUIRED', 'recovery settled this call before it ended');
           const receipt = this.#receipt(use, call, r, { startedAt, attempt, status: 'succeeded', effect: r.effect === 'write' ? 'confirmed' : 'none', outputDigest: result.digest, error: null, billed });
           this.#db.run("UPDATE tools_operations SET result = ? WHERE key = ?", [canonicalize({ result, receiptId: receipt.id }), key]);
@@ -103,7 +123,7 @@ export class ToolBroker {
           return { ok: true, result, receipt, replayed: false };
         });
       } catch (error) {
-        const code = error instanceof AxalError ? error.code : 'TRANSPORT_FAILED';
+        const code = refusalCode(error);
         // Once a write may have reached the server, no answer proves that nothing happened. A clear answer does not undo it either.
         const uncertain = sent && r.effect === 'write';
         if (!uncertain && RETRYABLE.has(code) && attempt < r.limits.maxAttempts && !signal?.aborted) continue;
@@ -147,17 +167,20 @@ export class ToolBroker {
     return found.registration;
   }
 
-  #checkCall(call: ToolCall, r: ToolRegistration): void {
+  #checkedCall(call: ToolCall, r: ToolRegistration): ToolCall {
     const bad = (code: ToolRefusal, message: string): never => { throw new AxalError(code, message); };
     if (typeof call.idempotencyKey !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9:._-]{7,127}$/.test(call.idempotencyKey)) bad('CALL_INVALID', 'the idempotency key is not valid');
     let text = '';
     try { text = canonicalize(call.args); } catch { bad('ARGUMENTS_INVALID', 'the arguments are not JSON'); }
     if (Buffer.byteLength(text) > r.limits.maxInputBytes) bad('ARGUMENTS_TOO_LARGE', 'the arguments are too large');
-    if (validatorFor(r.tool.inputSchema)(call.args).length) bad('ARGUMENTS_INVALID', 'the arguments do not match the registered schema');
-    if (scanValue(call.args).length) bad('ARGUMENTS_UNSAFE', 'the arguments contain what looks like a credential or a private link');
-    const q = call.signed?.request as AuthorizationRequest | undefined;
-    if (!q || typeof q.issuedAt !== 'string' || q.capability !== r.capability || q.resource?.type !== 'tool' || q.resource.id !== r.id || q.id !== toolRequestId(r, call.args, call.idempotencyKey, q.issuedAt)) bad('REQUEST_MISMATCH', 'the signed request is for another call');
+    // Keep the exact JSON verified by the signature and schema. The caller may reuse its objects during a wait.
+    const args = JSON.parse(text) as ToolCall['args'], signed = structuredClone(call.signed), idempotencyKey = call.idempotencyKey;
+    if (validatorFor(r.tool.inputSchema)(args).length) bad('ARGUMENTS_INVALID', 'the arguments do not match the registered schema');
+    if (scanValue(args).length) bad('ARGUMENTS_UNSAFE', 'the arguments contain what looks like a credential or a private link');
+    const q = signed?.request as AuthorizationRequest | undefined;
+    if (!q || typeof q.issuedAt !== 'string' || q.capability !== r.capability || q.resource?.type !== 'tool' || q.resource.id !== r.id || q.id !== toolRequestId(r, args, idempotencyKey, q.issuedAt)) bad('REQUEST_MISMATCH', 'the signed request is for another call');
     if (!q?.cost || q.cost.currency !== r.cost.currency || q.cost.micros < r.cost.micros * r.limits.maxAttempts) bad('COST_TOO_LOW', 'the request must reserve the cost of every attempt');
+    return { toolId: r.id, args, idempotencyKey, signed };
   }
 
   #checkConnection(r: ToolRegistration): void {
@@ -223,38 +246,47 @@ export class ToolBroker {
     });
   }
 
+  #checkAuthority(r: ToolRegistration, receiptDigest: string): void {
+    if (this.#registration(r.id).digest !== r.digest) throw new AxalError('SCHEMA_DRIFT', 'the registration was replaced');
+    this.#checkConnection(r);
+    const denial = this.#o.engine.recheck(receiptDigest);
+    if (denial) throw new AxalError(denial, 'the authority for this call ended');
+  }
+
   /** One request with every check repeated immediately before it. The registration must still be the one that was authorized. */
   async #exchange<T>(r: ToolRegistration, receiptDigest: string, method: 'tools/list' | 'tools/call', params: object, id: string, signal: AbortSignal | undefined, read: (result: Record<string, unknown>) => T, onSend: () => void = () => {}): Promise<T> {
     if (signal?.aborted) throw new AxalError('CANCELLED', 'the call was cancelled');
-    const check = (): void => {
-      if (this.#registration(r.id).digest !== r.digest) throw new AxalError('SCHEMA_DRIFT', 'the registration was replaced');
-      this.#checkConnection(r);
-      const denial = this.#o.engine.recheck(receiptDigest);
-      if (denial) throw new AxalError(denial, 'the authority for this call ended');
-    };
-    check();
+    this.#checkAuthority(r, receiptDigest);
     const abort = new AbortController();
     let stop: (error: AxalError) => void = () => {};
     const stopped = new Promise<never>((_, reject) => { stop = (error) => { reject(error); abort.abort(); }; });
     const onCancel = (): void => stop(new AxalError('CANCELLED', 'the call was cancelled'));
     const timer = setTimeout(() => stop(new AxalError('TIMEOUT', 'the tool did not answer in time')), r.limits.timeoutMs);
     signal?.addEventListener('abort', onCancel, { once: true });
-    const work = async (): Promise<T> => {
-      const body = JSON.stringify({ jsonrpc: '2.0', id, method, params });
-      const response = await this.#o.connections.withCredential(r.connectionId, async (credential) => {
-        // The vault can take a while. Whoever gave up has already been told that nothing was sent.
-        if (abort.signal.aborted) throw new AxalError('CANCELLED', 'the call had ended before the credential arrived');
-        check();
-        onSend();
-        return this.#o.transport.exchange({ origin: r.server.origin, method, body, credential, signal: abort.signal });
-      });
+    const body = JSON.stringify({ jsonrpc: '2.0', id, method, params });
+    const work = (): Promise<T> => this.#o.connections.withCredential(r.connectionId, async (credential) => {
+      // The vault can take a while. Whoever gave up has already been told that nothing was sent.
+      if (abort.signal.aborted) throw new AxalError('CANCELLED', 'the call had ended before the credential arrived');
+      this.#checkAuthority(r, receiptDigest);
+      onSend();
+      let response: ExchangeResponse;
+      try {
+        response = await this.#o.transport.exchange({ origin: r.server.origin, method, body, credential, signal: abort.signal });
+      } catch {
+        throw new AxalError('TRANSPORT_FAILED', 'the transport did not return a response');
+      }
       if (response.status >= 300 && response.status < 400) throw new AxalError('REDIRECT_REFUSED', 'the server answered with a redirect');
       if (response.origin !== r.server.origin) throw new AxalError('ORIGIN_CHANGED', 'the answer came from another origin');
       if (response.status === 401 || response.status === 403) throw new AxalError('CONNECTION_REFUSED', 'the server refused the connection');
       if (response.status !== 200) throw new AxalError('SERVER_ERROR', 'the server failed');
       if (!/^application\/json(?:;\s*charset=utf-8)?$/i.test(response.contentType)) throw new AxalError('RESPONSE_MALFORMED', 'the answer is not JSON');
-      return read(rpcResult(await readBounded(response, r.limits.maxOutputBytes), id));
-    };
+      const message = await readBounded(response, r.limits.maxOutputBytes);
+      this.#checkAuthority(r, receiptDigest);
+      if (credential && containsCredential(message, credential)) {
+        throw new AxalError('OUTPUT_SECRET', 'the response contained the connection credential');
+      }
+      return read(rpcResult(message, id));
+    });
     try {
       // The race ends the wait even when the transport ignores its signal. Whatever it returns later is dropped.
       const running = work();
@@ -275,8 +307,9 @@ export class ToolBroker {
   #settle(budgetKey: string | null, billed: number | null): void { if (budgetKey !== null) this.#o.engine.budget.settle(budgetKey, billed); }
 
   #refused(call: ToolCall, use: Allowed | null, error: unknown, startedAt: string, attempt: number, uncertain = false, billed: number | null = 0): ToolAnswer {
-    const code = (error instanceof AxalError ? error.code : 'TRANSPORT_FAILED') as ToolRefusal | Denial;
-    const message = error instanceof AxalError ? error.message : 'the exchange failed';
+    const code = refusalCode(error);
+    // Transport and vault errors may carry credentials. Publish only the bounded refusal code.
+    const message = 'the tool call could not be completed';
     let receipt: OperationReceipt | null = null;
     try { receipt = this.#receipt(use, call, null, { startedAt, attempt, status: uncertain ? 'unknown' : use ? 'failed' : 'refused', effect: uncertain ? 'unknown' : 'none', outputDigest: null, error: { code, message, retryable: RETRYABLE.has(code) && !uncertain }, billed }); } catch { /* The call names no valid task. The audit entry below still records it. */ }
     if (!receipt) this.#o.engine.audit.append('tool', { verdict: 'refused', code, receiptId: null });

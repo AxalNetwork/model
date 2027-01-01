@@ -13,7 +13,8 @@ prompt.add(renderForModel(answer.result)); // the only form that may reach a mod
 ```
 
 Build `signed` with `toolRequestId`. The request id covers the registration, the arguments and the
-intent, so the signature covers them too.
+intent, so the signature covers them too. The broker keeps a private copy of the validated arguments
+and bound request across credential and transport waits.
 
 ## What a call goes through
 
@@ -28,6 +29,7 @@ intent, so the signature covers them too.
 7. The server still announces exactly the tool that was approved, its description included.
 8. Steps 1, 3 and 4 hold again, immediately before the call is sent.
 9. The answer is one JSON-RPC result from the same origin, within the byte limit, and fits the schema.
+   The broker checks authority again before it releases the answer.
 
 Each verdict is in the audit log. A call that names a valid task also gets an `OperationReceipt`.
 
@@ -36,7 +38,8 @@ Each verdict is in the audit log. A call that names a valid task also gets an `O
 - **There are seven families of tool.** None is a shell, a URL fetch or a product write. Schemas must be
   closed and bounded.
 - **The sponsor owns the tool.** A change needs a higher version and a new signature.
-- **The credential goes to the transport only.** Agents cannot supply one or see one.
+- **The credential goes to the transport only.** The broker rejects a response that echoes the credential.
+  Vault and transport diagnostics stay out of public refusals and receipts.
 - **An answer starts nothing.** It has no field that the broker reads as a request.
 - **Effects are never retried.** After an unclear one, a person approves `happened` or
   `did_not_happen`, and only the second lets the intent run again.

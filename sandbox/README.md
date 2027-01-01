@@ -34,8 +34,10 @@ The first process of the guest owns all others. When it ends, the kernel ends th
 checks that the control group and the host user have no process left. If they do, the workspace stays
 closed and is reported as stuck; its user is not reused.
 
-Authority is checked before the run, every 100 ms during it, and once more at the end. A revoked grant, a
-lost lease, an expired workspace or a cancellation kills the job and makes its result unusable.
+Workspace creation checks its lease again after closing a previous workspace. Writes and launches
+recheck the workspace and operation grants before changing files or starting a command. Authority is
+checked every 100 ms during a run and again after cleanup. A revoked grant, lost lease, expired
+workspace or cancellation withholds the run result and stops the guest if it is still running.
 
 ## Receipts
 

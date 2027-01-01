@@ -39,6 +39,7 @@ test('cancellation and lost authority stop a running job', { skip }, async () =>
     stop(w, abort);
     const { id, answer } = await job;
     assert.equal(codeOf(answer), code);
+    assert.ok(!answer.ok && answer.run === null);
     assert.deepEqual(processesOf(user), []);
     assert.deepEqual(await w.executor.destroy(id), { closed: true });
   }));

@@ -6,7 +6,7 @@ import { refuse, treeDigestOf, type ManifestEntry, type Snapshot, type SnapshotF
 
 /** Folders that belong to the sandbox or to Git. A `.git` folder could carry remotes, hooks or credentials. */
 const RESERVED = /(?:^|\/)(?:\.git|node_modules)(?:\/|$)/i;
-export const isWorkspacePath = (path: string): boolean => isSafePath(path) && !path.endsWith('/') && !RESERVED.test(path) && !/[\u0000-\u001f]/.test(path) && path.split('/').every((s) => Buffer.byteLength(s) <= 255);
+export const isWorkspacePath = (path: string): boolean => isSafePath(path) && !path.endsWith('/') && !RESERVED.test(path) && path.split('/').every((s) => Buffer.byteLength(s) <= 255);
 
 export const manifestOf = (files: readonly SnapshotFile[]): ManifestEntry[] => files.map((f) => ({ path: f.path, digest: sha256(f.content), executable: f.executable })).sort((a, b) => (a.path < b.path ? -1 : 1));
 
@@ -31,12 +31,17 @@ export function checkSnapshot(snapshot: Snapshot, limits: { storageBytes: number
 
 /** Creates the parent folders one at a time and refuses to walk through anything that is not a real folder. */
 function openParent(root: string, path: string): void {
+  requireDirectory(root);
   let at = root;
   for (const part of path.split('/').slice(0, -1)) {
     at = join(at, part);
     const stat = lstatSync(at, { throwIfNoEntry: false });
     if (!stat) { mkdirSync(at); chmodSync(at, 0o755); } else if (!stat.isDirectory()) refuse('SYMLINK_REFUSED', 'the path goes through something that is not a folder');
   }
+}
+
+function requireDirectory(path: string): void {
+  if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) refuse('SYMLINK_REFUSED', 'the workspace root is not a regular directory');
 }
 
 /** Writes beside the target and renames, so a reader sees the old file or the new one, and a link is never followed. */
@@ -62,6 +67,7 @@ export function removeFrom(root: string, path: string): void {
 
 /** Reads a tree back. Anything other than a plain file or folder means that something else wrote there. */
 export function readTree(root: string): SnapshotFile[] {
+  requireDirectory(root);
   const files: SnapshotFile[] = [];
   const visit = (folder: string, prefix: string): void => {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {

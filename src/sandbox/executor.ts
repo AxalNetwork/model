@@ -130,7 +130,13 @@ export class SandboxExecutor {
       const id = deriveId('ws', use.request.id);
       const expiresAt = toUtc(this.#o.clock.nowMs() + ttlMs);
       // The row comes first. If this process dies in the next line, recovery still finds the folder.
-      const mine = this.#db.run("INSERT INTO sandbox_workspaces VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ready', NULL, ?, ?, ?, NULL) ON CONFLICT DO NOTHING", [id, taskId, principalId, sourceSha, fence, canonicalize(spec), canonicalize(manifest), canonicalize(manifest), this.#owner, use.receipt.entry.digest, expiresAt]);
+      const authority = use.receipt.entry.digest;
+      const mine = this.#db.transaction(() => {
+        this.#requireAuthority(authority);
+        const highest = this.#db.get('SELECT highest FROM sandbox_fences WHERE task_id = ?', [taskId]);
+        if (highest?.['highest'] !== fence) refuse('FENCE_STALE', 'a newer lease exists');
+        return this.#db.run("INSERT INTO sandbox_workspaces VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ready', NULL, ?, ?, ?, NULL) ON CONFLICT DO NOTHING", [id, taskId, principalId, sourceSha, fence, canonicalize(spec), canonicalize(manifest), canonicalize(manifest), this.#owner, authority, expiresAt]);
+      });
       if (mine.changes !== 1) refuse('WORKSPACE_BUSY', 'another process opened a workspace for this task');
       try {
         const job = join(this.#jobs, id);
@@ -157,23 +163,26 @@ export class SandboxExecutor {
       this.#bound(signed, 'write', intent, 'patch.write', 'path', path);
       use = this.#authorize(signed);
       await this.#checkWorkspace(workspaceId, use);
-      const row = this.#row(workspaceId) ?? refuse('WORKSPACE_UNKNOWN', 'there is no such workspace'); // read after the wait, because another change may have landed
-      if (!row.spec.writePaths.some((p) => covers({ type: 'path', id: p }, { type: 'path', id: path }))) refuse('PATH_NOT_GRANTED', 'the path is outside the write scope of this workspace');
-      if (row.state !== 'ready') refuse('WORKSPACE_BUSY', 'a command is running on this tree');
-      const tree = join(this.#jobs, row.id, 'tree');
-      const now = this.#treeOf(row);
-      const before = row.tree.find((e) => e.path === path) ?? null;
-      if ((before?.digest ?? null) !== baseDigest || (content === null && !before)) refuse('WRITE_CONFLICT', 'the file is not the version this change is based on');
-      if (content === null) removeFrom(tree, path);
-      else {
-        const next = { path, content, executable };
-        const files = [...now.filter((f) => f.path !== path), next];
-        checkSnapshot({ files, treeDigest: treeDigestOf(manifestOf(files)) }, limitsOf());
-        writeInto(tree, next);
-      }
-      const manifest = [...row.tree.filter((e) => e.path !== path), ...(intent.contentDigest === null ? [] : [{ path, digest: intent.contentDigest, executable }])].sort((a, b) => (a.path < b.path ? -1 : 1));
-      this.#db.run('UPDATE sandbox_workspaces SET tree = ? WHERE id = ?', [canonicalize(manifest), row.id]);
-      const treeDigest = treeDigestOf(manifest);
+      const authority = use;
+      const treeDigest = this.#db.transaction(() => {
+        const row = this.#workspaceFor(workspaceId, authority);
+        if (!row.spec.writePaths.some((p) => covers({ type: 'path', id: p }, { type: 'path', id: path }))) refuse('PATH_NOT_GRANTED', 'the path is outside the write scope of this workspace');
+        if (row.state !== 'ready') refuse('WORKSPACE_BUSY', 'a command is running on this tree');
+        this.#requireActive(row, authority);
+        const tree = join(this.#jobs, row.id, 'tree'), now = this.#treeOf(row);
+        const before = row.tree.find((e) => e.path === path) ?? null;
+        if ((before?.digest ?? null) !== baseDigest || (content === null && !before)) refuse('WRITE_CONFLICT', 'the file is not the version this change is based on');
+        const next = content === null ? null : { path, content, executable };
+        if (next) {
+          const files = [...now.filter((f) => f.path !== path), next];
+          checkSnapshot({ files, treeDigest: treeDigestOf(manifestOf(files)) }, limitsOf());
+        }
+        this.#requireActive(row, authority);
+        if (next) writeInto(tree, next); else removeFrom(tree, path);
+        const manifest = [...row.tree.filter((e) => e.path !== path), ...(intent.contentDigest === null ? [] : [{ path, digest: intent.contentDigest, executable }])].sort((a, b) => (a.path < b.path ? -1 : 1));
+        this.#db.run('UPDATE sandbox_workspaces SET tree = ? WHERE id = ?', [canonicalize(manifest), row.id]);
+        return treeDigestOf(manifest);
+      });
       return { ok: true, treeDigest, signed: this.#receipt(signed, use, 'patch.write', startedAt, input, { output: treeDigest, effect: 'confirmed' }) };
     } catch (error) { return this.#failed(signed, use, 'patch.write', startedAt, input, error); }
   }
@@ -199,7 +208,8 @@ export class SandboxExecutor {
       this.#bound(signed, 'run', intent, 'sandbox.exec', 'command', commandId);
       use = this.#authorize(signed);
       await this.#checkWorkspace(workspaceId, use);
-      const row = this.#row(workspaceId) ?? refuse('WORKSPACE_UNKNOWN', 'there is no such workspace'); // read after the wait, because another change may have landed
+      const row = this.#workspaceFor(workspaceId, use);
+      this.#requireActive(row, use);
       this.#treeOf(row);
       // A judged module may be missing before the change that adds it. Its cases are then wrong.
       if (!judge && files.some((f) => !row.tree.some((e) => e.path === f))) refuse('ARGUMENTS_INVALID', 'the workspace does not contain this file');
@@ -212,11 +222,13 @@ export class SandboxExecutor {
       };
       input = digestOf(evidence);
       const { end, stopped, usage } = await this.#guest(row, use, isolation, argv, limits, dependencies, signal);
+      if (stopped) throw new AxalError(stopped, 'the command did not finish with usable authority');
+      this.#requireActive(this.#workspaceFor(workspaceId, use), use);
       const { tests, stderr } = commandId === 'node.test' ? readTests(end.stderr, files) : { tests: null, stderr: end.stderr };
       const judged = judge && end.exitCode === 0 ? judgeAnswers(end.stdout, judge, nonce) : null;
       const none = Buffer.alloc(0);
       result = { evidence, output: judge ? { ...cleanOutput(none, none, end.outputExceeded), tests, judged } : { ...cleanOutput(end.stdout, stderr, end.outputExceeded), tests }, exitCode: end.exitCode, signal: end.signal, peakMemoryBytes: usage.peakMemoryBytes };
-      const code = stopped ?? this.#problem(end, usage.outOfMemory);
+      const code = this.#problem(end, usage.outOfMemory);
       if (code) throw new AxalError(code, code === 'COMMAND_FAILED' ? 'the command ended with an error' : 'the command did not finish');
       const problem = expected ? testRunProblem(expected, tests) : null;
       if (problem) refuse('TESTS_NOT_PROVEN', `the expected tests did not all report a pass: ${problem}`);
@@ -231,6 +243,7 @@ export class SandboxExecutor {
   patch(workspaceId: string): Patch {
     const row = this.#row(workspaceId) ?? refuse('WORKSPACE_UNKNOWN', 'there is no such workspace');
     if (row.state !== 'ready') refuse(row.state === 'running' ? 'WORKSPACE_BUSY' : 'WORKSPACE_CLOSED', 'the workspace is not open');
+    this.#requireActive(row);
     const files = new Map(this.#treeOf(row).map((f) => [f.path, f.content]));
     const manifest = this.#manifest(row);
     return { manifest, digest: digestOf(manifest), contents: new Map(manifest.files.filter((f) => f.after !== null).map((f) => [f.path, files.get(f.path) ?? refuse('TREE_TAMPERED', 'a changed file is missing')])) };
@@ -318,7 +331,7 @@ export class SandboxExecutor {
     if (!(await this.destroy(String(open['id']), 'FENCE_STALE')).closed) refuse('CLEANUP_FAILED', 'the older workspace could not be removed');
   }
 
-  async #checkWorkspace(id: string, use: Allowed): Promise<void> {
+  #workspaceFor(id: string, use: Allowed): Row {
     const row = this.#row(id);
     const q = use.request;
     // One answer for a missing workspace and for somebody else's, so nobody learns which exist.
@@ -326,8 +339,27 @@ export class SandboxExecutor {
     if (row.state === 'closing' || row.state === 'closed') refuse('WORKSPACE_CLOSED', 'the workspace is closed');
     const highest = Number(this.#db.get('SELECT highest FROM sandbox_fences WHERE task_id = ?', [row.taskId])?.['highest'] ?? 0);
     if (q.fence !== row.fence || row.fence !== highest) refuse('FENCE_STALE', 'the workspace belongs to another lease');
-    if (nowUtc(this.#o.clock) >= row.expiresAt) { await this.destroy(row.id, 'WORKSPACE_EXPIRED'); refuse('WORKSPACE_EXPIRED', 'the workspace expired'); }
-    const denial = this.#o.engine.recheck(row.authority);
+    return row;
+  }
+
+  #workspaceDenial(row: Row): Denial | 'WORKSPACE_EXPIRED' | null {
+    return nowUtc(this.#o.clock) >= row.expiresAt ? 'WORKSPACE_EXPIRED' : this.#o.engine.recheck(row.authority);
+  }
+
+  #requireAuthority(digest: string): void {
+    const denial = this.#o.engine.recheck(digest);
+    if (denial) throw new AxalError(denial, 'the authority for this operation ended');
+  }
+
+  #requireActive(row: Row, use?: Allowed): void {
+    const denial = this.#workspaceDenial(row);
+    if (denial) throw new AxalError(denial, 'the authority for this workspace ended');
+    if (use) this.#requireAuthority(use.receipt.entry.digest);
+  }
+
+  async #checkWorkspace(id: string, use: Allowed): Promise<void> {
+    const row = this.#workspaceFor(id, use);
+    const denial = this.#workspaceDenial(row);
     if (denial) { await this.destroy(row.id, denial); throw new AxalError(denial, 'the authority for this workspace ended'); }
   }
   /** Reads the files and compares them with the record. A difference means that something else wrote there. */
@@ -348,7 +380,13 @@ export class SandboxExecutor {
 
   async #guest(row: Row, use: Allowed, isolation: Isolation, argv: string[], limits: Limits, dependencies: string | null, signal: AbortSignal | undefined): Promise<{ end: GuestEnd; stopped: SandboxRefusal | Denial | null; usage: ReturnType<Isolation['groups']['usage']> }> {
     if (signal?.aborted) refuse('CANCELLED', 'the run was cancelled');
-    if (this.#db.run("UPDATE sandbox_workspaces SET state = 'running' WHERE id = ? AND state = 'ready'", [row.id]).changes !== 1) refuse('WORKSPACE_BUSY', 'another command is running in this workspace');
+    this.#db.transaction(() => {
+      const current = this.#workspaceFor(row.id, use);
+      if (treeDigestOf(current.tree) !== treeDigestOf(row.tree)) refuse('TREE_TAMPERED', 'the workspace changed while checking the command');
+      if (!isolation.isCurrent(this.#o.clock)) refuse('ISOLATION_UNVERIFIED', 'the proof expired while checking the command');
+      this.#requireActive(current, use);
+      if (this.#db.run("UPDATE sandbox_workspaces SET state = 'running' WHERE id = ? AND state = 'ready'", [row.id]).changes !== 1) refuse('WORKSPACE_BUSY', 'another command is running in this workspace');
+    });
     const { groups } = isolation;
     const job = join(this.#jobs, row.id);
     const own = (id: number): void => { if (process.getuid?.() === 0) for (const path of [job, join(job, 'mnt')]) chownSync(path, id, id); };
@@ -368,11 +406,15 @@ export class SandboxExecutor {
     // The launcher enforces the same deadline. This one covers a launcher that hangs.
     const deadline = setTimeout(() => stop('TIMEOUT'), limits.wallMs + 5000);
     signal?.addEventListener('abort', onCancel, { once: true });
-    let clean = false;
+    let clean = false, launched = false;
     try {
       claimed = claimHostUser(groups, limits);
-      this.#db.run('UPDATE sandbox_workspaces SET host_id = ? WHERE id = ?', [claimed.hostId, row.id]);
+      if (this.#db.run("UPDATE sandbox_workspaces SET host_id = ? WHERE id = ? AND state = 'running'", [claimed.hostId, row.id]).changes !== 1) refuse('WORKSPACE_CLOSED', 'the workspace closed during launch');
       own(claimed.hostId);
+      this.#requireActive(this.#workspaceFor(row.id, use), use);
+      if (!isolation.isCurrent(this.#o.clock)) refuse('ISOLATION_UNVERIFIED', 'the proof expired during launch');
+      if (signal?.aborted) refuse('CANCELLED', 'the run was cancelled');
+      launched = true;
       const end = await runGuest({ mountpoint: join(job, 'mnt'), toolchain: isolation.toolchain.path, tree: join(job, 'tree'), dependencies, controlGroups: claimed.paths, hostId: claimed.hostId, argv, env: GUEST_ENV, limits }, kill, this.#o.python);
       // Authority that ended during the last moments also makes the result unusable.
       stopped ??= this.#o.engine.recheck(use.receipt.entry.digest);
@@ -382,6 +424,7 @@ export class SandboxExecutor {
       return { end, stopped, usage };
     } finally {
       clearInterval(watch); clearTimeout(deadline); signal?.removeEventListener('abort', onCancel);
+      if (claimed && !launched) clean = await groups.destroy(claimed.group);
       if (!claimed || clean) { own(0); this.#db.run("UPDATE sandbox_workspaces SET state = CASE state WHEN 'running' THEN 'ready' ELSE state END, host_id = NULL WHERE id = ?", [row.id]); }
       else this.#db.run("UPDATE sandbox_workspaces SET state = 'closing', closed_because = 'CLEANUP_FAILED' WHERE id = ?", [row.id]);
       this.#running.delete(row.id);
