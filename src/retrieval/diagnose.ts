@@ -1,6 +1,7 @@
 import { ask, filterOf, type AskOptions } from './ask.ts';
 import { holds, needsOf, type Case, type CaseSet } from './evaluate.ts';
-import { relatedFor } from './expand.ts';
+import { embedQuery } from './embed.ts';
+import { intentRelated, relatedFor } from './expand.ts';
 import { DEFAULT_STRATEGY, find, type Ranking } from './find.ts';
 import type { ModelFault, Moved } from './rerank.ts';
 import type { Hit } from './store.ts';
@@ -40,8 +41,8 @@ export async function diagnose(set: CaseSet, o: AskOptions, clock: () => number 
 
 async function one(c: Case, o: AskOptions, clock: () => number): Promise<Trace> {
   const s = o.strategy ?? DEFAULT_STRATEGY, fresh = () => filterOf(o), needs = needsOf(c), f = fresh(), t0 = clock();
-  const vector = o.embedder ? { model: o.embedder.model, query: (await o.embedder.embed([c.question]))[0]! } : undefined;
-  const found = o.store.search(c.question, vector ? fresh() : f, ALL, vector, { ...(s.related ? { related: relatedFor(f) } : {}), file: s.file }), t1 = clock();
+  const vector = o.embedder ? { model: o.embedder.model, query: await embedQuery(o.embedder, c.question), ...(s.dense ? { mode: 'dense' as const } : {}) } : undefined;
+  const found = o.store.search(c.question, vector ? fresh() : f, vector ? POOL : ALL, vector, { ...(s.related ? { related: s.intent ? intentRelated(c.question, f) : relatedFor(f) } : {}), file: s.file }), t1 = clock();
   const second = await find(c.question, fresh(), { ...o, strategy: s, fresh }, RANKED), ranked = second.candidates.map((x) => x.hit), t2 = clock();
   const a = await ask(c.question, { ...o, useCache: false }), t3 = clock();
   const at = (list: readonly Hit[]) => { const i = list.findIndex((h) => needs.some((n) => holds(n, h, h.text))); return i < 0 ? null : i + 1; };
@@ -51,7 +52,7 @@ async function one(c: Case, o: AskOptions, clock: () => number): Promise<Trace> 
   // A graph can bring in a passage that no word matched.
   const lost = (): Stage => {
     if (!needs.length) return a.status === 'answered' ? 'answered_anyway' : 'refusal';
-    if (rank === null) return searchRank === null ? 'query' : searchRank > POOL ? 'search' : 'ranking';
+    if (rank === null) return searchRank === null ? (vector ? 'search' : 'query') : searchRank > POOL ? 'search' : 'ranking';
     if (rank > 1 && !(a.status === 'answered' && a.claims[0]?.citations.some((x) => x.chunkId === ranked[rank - 1]!.chunkId))) return 'ranking';
     return a.status === 'answered' ? 'support' : 'refusal';
   };

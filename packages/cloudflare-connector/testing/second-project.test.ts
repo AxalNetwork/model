@@ -3,20 +3,21 @@
  * The clients here are simulated from recorded messages. What real clients did is in docs/integration.md.
  */
 import assert from 'node:assert/strict';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { systemClock } from '../contracts.ts';
+import { sha256, systemClock } from '../contracts.ts';
 import { INTERFACE_VERSION, RequestQuota } from '../index.ts';
 import { buildAccount } from './mock-cloudflare.ts';
-import { npm, pack, packFolder } from '../tools/pack.ts';
+import { installConsumer, packConsumerDependencies } from '../tools/consumer.ts';
+import { pack } from '../tools/pack.ts';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
-const THIRD = ['ajv', 'fast-deep-equal', 'fast-uri', 'json-schema-traverse', 'require-from-string'];
 const env = { PATH: '' };
 type Message = { id?: unknown; method: string; capabilities?: object; progressToken?: number; cursor?: string; error?: number };
 const patterns = (JSON.parse(readFileSync(new URL('client-patterns.json', import.meta.url), 'utf8')) as { clients: Record<string, { protocol: string; reads: string; messages: Message[] }> }).clients;
@@ -24,12 +25,9 @@ let work = '', repo = '';
 
 before(() => {
   work = realpathSync(mkdtempSync(join(tmpdir(), 'second-project-')));
-  const packages = [...pack(work), ...THIRD.map((n) => packFolder(join(ROOT, 'node_modules', n), join(work, 'tarballs'), work))];
-  repo = join(work, 'orbit-notes');
-  mkdirSync(repo);
-  execFileSync('git', ['init', '-q'], { cwd: repo });
-  writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'orbit-notes', version: '0.1.0', private: true, type: 'module', dependencies: Object.fromEntries(packages.map((p) => [p.name, `file:${p.file}`])) }));
-  npm(['install'], repo, work);
+  const build = join(work, 'build');
+  const packages = [...pack(build), ...packConsumerDependencies(build)];
+  ({ app: repo } = installConsumer(join(work, 'orbit-notes'), packages, 'orbit-notes'));
   for (const f of ['host.mts', 'server.mts', 'check.mts']) cpSync(new URL(`../examples/second-project/${f}`, import.meta.url), join(repo, f));
   writeFileSync(join(repo, 'tsconfig.json'), JSON.stringify({ compilerOptions: { target: 'ES2023', module: 'NodeNext', strict: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true, types: ['node'], typeRoots: [join(ROOT, 'node_modules/@types')] }, include: ['*.mts'] }));
   const compiled = spawnSync(process.execPath, [join(ROOT, 'node_modules/typescript/bin/tsc'), '-p', repo], { encoding: 'utf8' });
@@ -68,6 +66,38 @@ test('the second project reads through its own rules, accounts and state files',
   // Another start uses the same files. The limits go on and do not start again.
   const again = JSON.parse(node('check.mjs', 'state-check').stdout) as { requests: number };
   assert.equal(again.requests, 6);
+});
+
+test('the installed connector refuses a busy predecessor fixture and restarts on a quiet migration without resetting authority', () => {
+  // CI uses a versioned file fixture. The separate installed binary exercise also runs the exact 3.1 predecessor.
+  cpSync(new URL('../examples/installed-transition.mjs', import.meta.url), join(repo, 'transition.mjs'));
+  const folder = join(repo, 'migration-fixture'), file = join(folder, 'rate.db');
+  mkdirSync(folder);
+  const seed = new DatabaseSync(file), at = Date.parse('2026-12-28T08:00:00.000Z');
+  try {
+    seed.exec(`PRAGMA journal_mode = WAL; PRAGMA user_version = 1;
+      CREATE TABLE sent (key TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+      CREATE INDEX sent_by_key ON sent (key, at);
+      CREATE TABLE blocked (key TEXT PRIMARY KEY, until INTEGER NOT NULL) STRICT;
+      CREATE TABLE revision (ref TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT;
+      CREATE TABLE revoked (token TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT;`);
+    seed.prepare('INSERT INTO sent VALUES (?, ?)').run('group:papertrail-reads', at);
+    seed.prepare('INSERT INTO blocked VALUES (?, ?)').run('group:papertrail-reads', at + 720_000);
+    seed.prepare('INSERT INTO revision VALUES (?, ?)').run('meadow', 2);
+    seed.prepare('INSERT INTO revoked VALUES (?, ?)').run(sha256('withdrawn before backup').slice(-32), at);
+  } finally { seed.close(); }
+  const original = readFileSync(file);
+  const run = (now: number) => node('transition.mjs', folder, new Date(now).toISOString(), 'inspect');
+  const refused = run(at + 300_000);
+  assert.deepEqual([refused.status, refused.stderr], [2, '']);
+  assert.deepEqual(JSON.parse(refused.stdout), { version: INTERFACE_VERSION, outcome: 'STATE_IN_USE', waitSeconds: 420, counts: { reads: 0, checks: 0, writes: 0, retries: 0 } });
+  assert.deepEqual(readFileSync(file), original);
+  const migrated = run(at + 720_000), restarted = run(at + 720_000);
+  assert.deepEqual([migrated.status, migrated.stderr, restarted.status, restarted.stderr], [0, '', 0, '']);
+  const view = JSON.parse(migrated.stdout);
+  assert.equal(view.previousWithdrawal, true);
+  assert.equal(view.revision, 2);
+  assert.deepEqual(view, JSON.parse(restarted.stdout));
 });
 
 for (const [client, { protocol, reads, messages }] of Object.entries(patterns)) test(`simulated from recorded messages: ${client}`, async () => {

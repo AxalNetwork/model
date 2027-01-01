@@ -19,11 +19,6 @@ function cosine(left: FeatureVector['values'] | Float32Array, right: FeatureVect
   return l2 && r2 ? dot / Math.sqrt(l2 * r2) : 0;
 }
 
-export function inBlock(query: MatchQuery, alias: Alias): boolean {
-  return (query.domain !== null && query.domain === alias.domain) ||
-    (query.location !== null && query.location === alias.location);
-}
-
 /** Input is already authorized, current, kind-matched and blocked. Scoring never creates a key. */
 export async function rank(query: MatchQuery, aliases: SeenAlias[]): Promise<MatchResult> {
   const best = new Map<string, Candidate>();

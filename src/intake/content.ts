@@ -24,9 +24,9 @@ const MAX_BLOCKS = 250_000, MAX_TEXT = 40_000_000;
 const KIND: Record<string, string> = { [GDOC]: 'google doc', [GSHEET]: 'google sheet', 'application/pdf': 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx' };
 
 /** The blocks of one document. Whatever goes wrong is said in fixed words, with the kind of file, and never quotes the file. */
-export function parseContent(c: Content): Parsed {
+export function parseContent(c: Content, captureColumns = false): Parsed {
   let parsed: Parsed;
-  try { parsed = parse(c); } catch (e) {
+  try { parsed = parse(c, captureColumns); } catch (e) {
     if (e instanceof IntakeError) throw e;
     // A parser met something that it was not written for. The original message could quote the file.
     throw new IntakeError(`${KIND[c.mimeType] ?? 'file'}: damaged, or not what its type says`);
@@ -35,19 +35,19 @@ export function parseContent(c: Content): Parsed {
   return parsed;
 }
 
-function parse(c: Content): Parsed {
+function parse(c: Content, captureColumns: boolean): Parsed {
   if (!(c.body instanceof Uint8Array)) {
-    if (c.mimeType === GDOC) return parseGoogleDoc(c.body);
-    if (c.mimeType === GSHEET) { const b = c.body as { tabs: Parameters<typeof parseSheet>[0]; hiddenDropped?: boolean }; return parseSheet(b.tabs, b.hiddenDropped); }
+    if (c.mimeType === GDOC) return parseGoogleDoc(c.body, captureColumns);
+    if (c.mimeType === GSHEET) { const b = c.body as { tabs: Parameters<typeof parseSheet>[0]; hiddenDropped?: boolean }; return parseSheet(b.tabs, b.hiddenDropped, captureColumns); }
     throw new IntakeError('unsupported type');
   }
   switch (c.mimeType) {
     case 'text/markdown': case 'text/plain': return parseMarkdown(decodeText(c.body));
-    case 'text/csv': return parseCsv(decodeText(c.body), ',');
-    case 'text/tab-separated-values': return parseCsv(decodeText(c.body), '\t');
+    case 'text/csv': return parseCsv(decodeText(c.body), ',', captureColumns);
+    case 'text/tab-separated-values': return parseCsv(decodeText(c.body), '\t', captureColumns);
     case 'application/pdf': return parsePdf(c.body);
-    case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': return parseDocx(c.body);
-    case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': { const b = readBook(c.body, 'drop'); const p = parseSheet(b.tabs, b.dropped); return { ...p, warnings: [...p.warnings, ...b.notes] }; }
+    case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': return parseDocx(c.body, captureColumns);
+    case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': { const b = readBook(c.body, 'drop', captureColumns); const p = parseSheet(b.tabs, b.dropped, captureColumns); return { ...p, warnings: [...p.warnings, ...b.notes] }; }
     default: throw new IntakeError('unsupported type');
   }
 }
@@ -63,31 +63,35 @@ export class GoogleContentReader implements ContentReader {
     const before = await this.#meta(id);
     if (before.trashed || revisionOf(before) !== entry.revision) return { revision: revisionOf(before), trashed: !!before.trashed, mimeType: before.mimeType, body: {} };
     still();
-    const body = await this.#body(id, before.mimeType);
+    const body = await this.#body(id, before.mimeType, still);
     still();
     const after = await this.#meta(id);
     if (revisionOf(after) !== revisionOf(before)) throw new IntakeError('source changed while it was read');
     return { revision: revisionOf(after), trashed: !!after.trashed, mimeType: after.mimeType, body };
   }
   #meta(id: string): Promise<DriveFile> { return this.#g.json(new URL(`https://www.googleapis.com/drive/v3/files/${id}?supportsAllDrives=true&fields=id,name,mimeType,trashed,version,headRevisionId,modifiedTime,sha256Checksum`)); }
-  async #body(id: string, mime: string): Promise<Uint8Array | object> {
+  async #body(id: string, mime: string, still: () => void): Promise<Uint8Array | object> {
     if (mime === GDOC) {
       const { title: _t, revisionId: _r, documentId: _d, ...doc } = await this.#g.json(new URL(`https://docs.googleapis.com/v1/documents/${id}?includeTabsContent=true&suggestionsViewMode=PREVIEW_WITHOUT_SUGGESTIONS`));
       return doc;
     }
     if (mime === GSHEET) {
-      const meta = await this.#g.json(new URL(`https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=sheets(properties(title,hidden,sheetType),data(rowMetadata(hiddenByUser,hiddenByFilter),columnMetadata(hiddenByUser,hiddenByFilter)))`));
+      const meta = await this.#g.json(new URL(`https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=sheets(properties(title,hidden,sheetType),merges,data(rowMetadata(hiddenByUser,hiddenByFilter),columnMetadata(hiddenByUser,hiddenByFilter)))`));
       const grids = (meta.sheets ?? []).filter((s: any) => s.properties.sheetType === 'GRID'), shown = grids.filter((s: any) => !s.properties.hidden);
       const names: string[] = shown.map((s: any) => s.properties.title), off = (m: any) => !!(m?.hiddenByUser || m?.hiddenByFilter);
       let hiddenDropped = grids.length > shown.length;
       if (!names.length) return { tabs: [], hiddenDropped };
       const url = new URL(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values:batchGet`);
       for (const n of names) url.searchParams.append('ranges', `'${n.replace(/'/g, "''")}'`);
+      still();
       const got = await this.#g.json(url);
+      if (!Array.isArray(got.valueRanges) || got.valueRanges.length !== names.length) throw new IntakeError('sheet: incomplete values response');
       // Hidden rows and columns become gaps, so the addresses of the others hold.
       const tabs = names.map((name, i) => {
         const { rowMetadata = [], columnMetadata = [] } = shown[i].data?.[0] ?? {};
-        return { name, rows: (got.valueRanges?.[i]?.values ?? []).map((r: unknown[], y: number) => {
+        const range = got.valueRanges[i], values = range?.values === undefined ? [] : range.values;
+        if (!range || !Array.isArray(values) || values.some((r) => !Array.isArray(r) || r.some((v) => !['boolean', 'number', 'string'].includes(typeof v)))) throw new IntakeError('sheet: incomplete values response');
+        return { name, ...(shown[i].merges?.length ? { ambiguousColumns: true } : {}), rows: values.map((r: unknown[], y: number) => {
           if (off(rowMetadata[y])) { hiddenDropped = true; return []; }
           return r.map((v, x) => { if (!off(columnMetadata[x])) return String(v); hiddenDropped = true; return ''; });
         }) };

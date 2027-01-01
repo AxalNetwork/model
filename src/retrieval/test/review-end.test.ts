@@ -7,7 +7,7 @@ import { ManualClock } from '#shared';
 import { attest } from '../../../security/index.ts';
 import { directoryDocument, PROJECT, signerOf } from '../../../security/testing.ts';
 import { appendRevocation, openExport, runExport, runIntake, sha256, type Authority, type ExportIndex, type LedgerEntry, type RightsDecision } from '../../intake/index.ts';
-import { draftPairReview, openTrust, pairPacket, type SignedPairReview } from '../../intake/pair-review.ts';
+import { draftPairReview, openTrust, pairPacket, withdrawnIn, type SignedPairReview } from '../../intake/pair-review.ts';
 import { allowRag, config, keyOf, PURPOSE, ROOT, tabsOf, url, type Row } from '../../intake/test/synthetic.ts';
 import { ask, EvidenceStore, syncResearch } from '../index.ts';
 
@@ -32,8 +32,9 @@ function world() {
   /** One import with an index that is opened anew, as after a restart. */
   const sync = async (reviews: SignedPairReview[], o: { decisions?: RightsDecision[]; share?: number; onRead?: () => void } = {}) => {
     const decisions = o.decisions ?? RIGHTS, e = openExport(dir), authority: Authority = { decisions: () => decisions, revocations: () => state.ledger, now: () => state.now };
-    const { manifest } = runExport(tabsOf(RES, EV), config({ asOf: state.now, decisions, revocations: state.ledger }), e, authority, { trust: trust(), reviews: () => reviews }), store = new EvidenceStore(db);
-    try { return { manifest, receipt: await syncResearch({ store, manifest, decisions, revocations: () => state.ledger, reader: { read: (x, still) => { o.onRead?.(); return e.reader.read(x, still); } }, now: () => state.now, scope: 'engineering', maxRemovedShare: o.share ?? 0.5 }) }; } finally { store.close(); }
+    const withdrawn = () => new Set(withdrawnIn(reviews, trust()));
+    const { manifest } = runExport(tabsOf(RES, EV), config({ asOf: state.now, decisions, revocations: state.ledger }), e, authority, { trust: trust(), reviews: () => reviews, withdrawn }), store = new EvidenceStore(db);
+    try { return { manifest, receipt: await syncResearch({ store, manifest, decisions, revocations: () => state.ledger, reader: { read: (x, still) => { o.onRead?.(); return e.reader.read(x, still); } }, now: () => state.now, scope: 'engineering', maxRemovedShare: o.share ?? 0.5, withdrawnReviews: withdrawn }) }; } finally { store.close(); }
   };
   const answer = async (q: string) => { const store = new EvidenceStore(db); try { return await ask(q, { store, reader: { principal: 'p', purpose: PURPOSE, scopes: ['engineering'], lanes: ['research'] }, now: () => state.now, ledger: () => state.ledger }); } finally { store.close(); } };
   return { db, state, review, sync, answer };

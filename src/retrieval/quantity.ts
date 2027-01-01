@@ -14,6 +14,10 @@ export type Quantity = {
   rate: string | null;
   periods: string[];
   stage: 'planned' | 'committed' | 'received' | null;
+  /** Named subjects and metrics of this clause, not other amounts in the passage. */
+  names: ReadonlySet<string>;
+  labels: ReadonlyMap<string, string>;
+  metric: string | null;
   /** The words of its own part of the statement. The closer one stands, the more it weighs. */
   near: ReadonlyMap<string, number>;
 };
@@ -66,17 +70,35 @@ const around = (before: string, after: string) => {
   return out;
 };
 const QUIET = /^(?:maximum|minimum|total|average|mean|new|other|more|less|or|and|to|in|of|per|a|an|the|for|at|by|from|with|until|is|are|was|were|as|if|when|than|then|times?|on|after|before|each|every|up|down|out)$/i;
+const METRICS: [string, RegExp][] = [
+  ['nav', /\b(?:nav|net asset value)\b/i], ['aum', /\b(?:aum|assets under management)\b/i], ['revenue', /\b(?:revenue|turnover|sales)\b/i], ['profit', /\b(?:profit|net income|earnings)\b/i],
+  ['burn', /\bburn(?: rate)?\b/i], ['runway', /\brunway\b/i], ['fees', /\bfees?\b/i], ['returns', /\b(?:returns?|irr|moic)\b/i], ['expenses', /\b(?:expenses?|spend)\b/i],
+];
+const COMPANY_NOUN = /^(?:fund|portfolio|revenue|sales|turnover|profit|earnings|burn|runway|fees?|returns?|nav|aum|expenses?)\b/i;
+const DATE_OR_UNIT = new RegExp(`^${MONTH}$|^(?:Q[1-4]|FY|USD|EUR|GBP|CAD|AUD|CHF|JPY|SEK|NOK|DKK)$`, 'i');
+
+function namesOf(text: string): Set<string> {
+  const phrase = text.trim().replace(/^(?:[,;:—|.]\s*|(?:and|but|while|whereas)\s+)+/i, '');
+  const names = new Set([...phrase.matchAll(/(?<=[\p{Ll}\d,;:)] )\p{Lu}[\p{L}\p{N}]*/gu)].map((m) => m[0]));
+  const first = /^(\p{Lu}[\p{L}\p{N}]*)(?:[’']s)?\s+([\p{L}]+)/u.exec(phrase);
+  if (first && terms(first[1]!).length && (COMPANY_NOUN.test(first[2]!) || /^(?:\p{Lu}\p{Ll}+|(?!is$|was$|has$)\p{Ll}{2,}s)$/u.test(first[2]!))) names.add(first[1]!);
+  return new Set([...names].filter((n) => !DATE_OR_UNIT.test(n)).map((n) => n.toLowerCase()));
+}
+const oneMetric = (text: string): string | null => {
+  const found = METRICS.filter(([, pattern]) => pattern.test(text));
+  return found.length === 1 ? found[0]![0] : null;
+};
 
 /** Everything of a statement that decides whether its amounts can be compared with those of another one. */
 export function readStatement(text: string): Statement {
   // A figure space or a thin space inside a number separates thousands.
   text = text.normalize('NFKC').replace(/(?<=\d)[\u00A0\u2009\u202F ](?=\d{3}(?!\d))(?<!\d{4}.)/g, ',').slice(0, 4000);
-  const taken: [number, number][] = [], labels = new Map<string, string>(), found: { at: number; p: string }[] = [], free = (a: number, b: number) => !taken.some(([x, y]) => a < y && b > x);
+  const taken: [number, number][] = [], labelRows: { at: number; kind: string; value: string }[] = [], found: { at: number; p: string }[] = [], free = (a: number, b: number) => !taken.some(([x, y]) => a < y && b > x);
   for (const m of text.matchAll(LABEL)) {
     const v = m[2]!;
     // "a series of", "plan a": only a capital or a digit names one.
     if (!/^(?:\d|[IVX]+$|[A-Z]$)/.test(v)) continue;
-    labels.set(m[1]!.toLowerCase(), ROMAN[v] ?? v); taken.push([m.index, m.index + m[0].length]);
+    labelRows.push({ at: m.index, kind: m[1]!.toLowerCase(), value: ROMAN[v] ?? v }); taken.push([m.index, m.index + m[0].length]);
   }
   for (const m of text.matchAll(PERIOD)) {
     const g = m.groups!, a = m.index, b = a + m[0].length;
@@ -87,12 +109,22 @@ export function readStatement(text: string): Statement {
     taken.push([a, b]);
   }
   const cuts = [0, ...[...text.matchAll(CLAUSE)].map((m) => m.index), text.length], quantities: Quantity[] = [];
+  const labelMap = (rows: typeof labelRows): Map<string, string> => {
+    const result = new Map<string, string>(), ambiguous = new Set<string>();
+    for (const { kind, value } of rows) {
+      if (result.has(kind) && result.get(kind) !== value) ambiguous.add(kind);
+      result.set(kind, value);
+    }
+    for (const kind of ambiguous) result.delete(kind);
+    return result;
+  };
+  const names = namesOf(text), labels = labelMap(labelRows), metric = oneMetric(text);
   const numbered = [...text.matchAll(NUMBER)].filter((m) => free(m.index, m.index + (m.groups!['sign']?.length ?? 0) + 1)).slice(0, MOST);
   for (const m of numbered) {
     const g = m.groups!, word = WORDS.indexOf(g['n']!.toLowerCase()), raw = g['unit'], money = MONEY.find(([, r]) => r.test(g['cur'] ?? '') || r.test(raw ?? ''))?.[0];
     // "one of them" and "no one" count nothing.
     if (word >= 0 && (!raw || QUIET.test(raw)) && !g['scale']) continue;
-    let end = m.index + m[0].length;
+    const end = m.index + m[0].length - (raw && QUIET.test(raw) && !/^times?$/i.test(raw) ? raw.length : 0);
     let low = word >= 0 ? BigInt(word) * MICRO : micro(g['n']!), high = g['n2'] ? micro(g['n2']) : low;
     if (low === null || high === null) continue;
     // "5 m" is five million only beside a currency or a longer word.
@@ -111,21 +143,18 @@ export function readStatement(text: string): Statement {
     else {
       const noun = raw && !QUIET.test(raw) ? tokens(raw).at(-1)! : /^times?$/i.test(raw ?? '') ? 'time' : '';
       kind = `n:${noun}`;
-      if (raw && !noun) end -= raw.length;
     }
     const a = Math.max(...cuts.filter((x) => x <= m.index)), b = Math.min(...cuts.filter((x) => x >= end), text.length), own = text.slice(a, b), rest = text.slice(end, end + 24);
     const rate = /^\s?(?:\/|per |a |an |each |every )\s?(second|minute|hour|day|week|month|quarter|year|user|person|seat|request|customer|client|company)s?\b/i.exec(rest)?.[1] ?? /^\s(hourly|daily|weekly|monthly|quarterly|yearly|annually)\b/i.exec(rest)?.[1] ?? /\b(hourly|daily|weekly|monthly|quarterly|yearly|annual)\s(?:\p{L}+\s){0,3}(?:\p{L}+\s)?$/iu.exec(text.slice(a, m.index))?.[1];
     const inside = found.filter((p) => p.at >= a && p.at < b), periods = (inside.length ? inside : [...new Set(found.map((p) => p.p))].length === 1 ? found.slice(0, 1) : []).map((p) => p.p);
+    const subject = namesOf(own), localLabels = labelMap(labelRows.filter((l) => l.at >= a && l.at < b));
     quantities.push({
       from: m.index, to: end, kind, low, high, rate: rate ? RATE[rate.toLowerCase()] ?? rate.toLowerCase() : null, periods,
       stage: PLANNED.test(own) ? 'planned' : COMMITTED.test(own) ? 'committed' : RECEIVED.test(own) ? 'received' : null,
+      names: !subject.size && names.size === 1 ? names : subject, labels: localLabels.size ? localLabels : labels, metric: oneMetric(own) ?? metric,
       near: around(text.slice(a, m.index), text.slice(end, b)),
     });
   }
-  const names = new Set([...text.matchAll(/(?<=[\p{Ll}\d,;:)] )\p{Lu}[\p{L}\p{N}]*/gu)].map((m) => m[0].toLowerCase()).filter((n) => !new RegExp(`^${MONTH}$|^q[1-4]$`, 'i').test(n)));
-  // The first word has a capital anyway. "Tarvo keeps logs" shows a name by its verb, and "The report is" does not.
-  const first = /^\W*(\p{Lu}[\p{L}\p{N}]*)\s+(?:\p{Lu}\p{Ll}+|(?!is\b|was\b|has\b)\p{Ll}{2,}s\b)/u.exec(text)?.[1]?.toLowerCase();
-  if (first && terms(first).length) names.add(first);
   const s = /(?<![\p{L}-])([\p{L}-]+)\s+([\p{L}-]+)\s+(?:is|are|was|were|may|must|can|will|\p{Ll}{2,}s)\b/u.exec(text), of = s && terms(s[1]!)[0], head = s && terms(s[2]!)[0];
   return { quantities, periods: found.map((p) => p.p), labels, names, subject: of && head ? { of, head } : null };
 }
@@ -149,7 +178,8 @@ const grain = (p: string) => (p.includes('/') ? 'quarter' : p.split('-').length)
 /** Whether two amounts say how much of the same thing there is, so that they have to be equal. */
 function comparable(a: Quantity, b: Quantity): boolean {
   if (a.kind !== b.kind && !(a.kind.startsWith('n:') && b.kind.startsWith('n:') && (a.kind === 'n:' || b.kind === 'n:'))) return false;
-  if (a.rate !== b.rate && a.rate !== null && b.rate !== null) return false;
+  if (a.rate !== b.rate || (a.metric && b.metric && a.metric !== b.metric)) return false;
+  if (otherLabel(a, b, () => true) || distinctNames(a.names, b.names)) return false;
   // A forecast is not wrong because the result is another figure, and money that was promised need not have arrived.
   if ((a.stage === 'planned') !== (b.stage === 'planned')) return false;
   if (a.stage !== b.stage && a.stage !== null && b.stage !== null) return false;
@@ -163,11 +193,11 @@ const likeness = (a: Quantity, b: Quantity): number => (2 * [...a.near].reduce((
 /** Whether both statements can speak of the same thing: no other fund, company or version, and not "notice period" against "trial period". */
 export function sameSubject(a: Statement, b: Statement): boolean {
   if (otherLabel(a, b, () => true)) return false;
-  const only = (x: Set<string>, y: Set<string>) => [...x].some((n) => !y.has(n));
-  if (only(a.names, b.names) && only(b.names, a.names)) return false;
+  if (distinctNames(a.names, b.names)) return false;
   return !(a.subject && b.subject && a.subject.head === b.subject.head && a.subject.of !== b.subject.of);
 }
-const otherLabel = (a: Statement, b: Statement, which: (k: string) => boolean) => [...a.labels].some(([k, v]) => which(k) && b.labels.has(k) && b.labels.get(k) !== v);
+const distinctNames = (a: ReadonlySet<string>, b: ReadonlySet<string>) => [...a].some((n) => !b.has(n)) && [...b].some((n) => !a.has(n));
+const otherLabel = (a: Pick<Quantity, 'labels'>, b: Pick<Quantity, 'labels'>, which: (k: string) => boolean) => [...a.labels].some(([k, v]) => which(k) && b.labels.has(k) && b.labels.get(k) !== v);
 /** "It runs version 3" gives a value. "Fund 3 is open" names a thing. */
 const VALUE = /^(?:version|release|level)$/;
 /**

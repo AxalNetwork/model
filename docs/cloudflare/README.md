@@ -20,6 +20,24 @@ runs against offline stand-ins. Issue #15.
 
 The remote copy is a display. Nothing on this side reads it back as permission or as state.
 
+## Evidence required to revisit the decision
+
+Keep coordination local while the operator, planner and authority are on one machine. Consider a remote copy only when
+an identified second operator needs progress or receipts while that machine is unreachable, and the owner has recorded
+the acceptable delay, approved disclosure, retention, recovery window and operating budget for that use.
+
+| Need | Smallest option to evaluate | Evidence before any live approval |
+| --- | --- | --- |
+| A second operator needs status | One authenticated intake route and an isolated display store for opaque events | Measure the local handoff delay first. Bound intake and replay, prove signed authority is checked again after a delay, and test that a copied status cannot authorize a task. |
+| A second operator needs reduced receipts | Add a private create-only object store in the approved engineering scope | Estimate bytes retained, writes, reads, reconciliation and expiry. Exercise digest mismatch, deletion, withdrawals and restoration of both metadata and receipts. |
+| Intake needs to buffer bursts | Add a queue only if direct intake with retry and a local outbox misses the agreed reporting target | Measure burst volume, retries, duplicates and the dead-letter workload. Require namespaced routing, idempotency, bounded replay and a tested retention-gap recovery. |
+| Several machines need a shared writer lease | Evaluate a Durable Object only after shared ownership is an approved requirement | Measure lease contention and the failure window. Prove fencing, per-effect authorization and reconciliation independently. |
+| A genuinely remote job needs checkpoints | Evaluate Workflows only for an explicitly approved remote workload | Identify replay boundaries, step effects, retention and recovery costs. Keep local authority rechecks at every effect. |
+
+Estimate provider cost from observed message deliveries and retries, database operations, retained object bytes and operations,
+plus the operating time for alerts and reconciliation. The local fixtures exercise behavior. They supply no billable rates,
+provider throughput, deployment state, access roster or residency guarantees. [Current configuration audit](inventory.md) · [Service decisions and limits](decisions.md)
+
 ## How the copy would work
 
 ```mermaid
@@ -30,7 +48,8 @@ flowchart LR
     S --> O
   end
   O -- signed envelope --> H[Intake route]
-  H --> Q[Queue]
+  H --> I[Inbox]
+  H -. optional buffer .-> Q[Queue]
   Q --> I[Inbox]
   O -- create if absent --> R[(Private R2)]
   subgraph remote [Separate engineering account scope: evidence]
@@ -39,7 +58,7 @@ flowchart LR
     I --> M[(Engineering D1)]
     R
   end
-  Q -- 3 retries --> X[Dead letters]
+  Q -- bounded retries --> X[Dead letters]
 ```
 
 - **What crosses:** an opaque task alias, a revision, a state, the approval digest, an expiry and a
@@ -65,7 +84,7 @@ flowchart LR
 
 ## Can R2 keep a receipt immutable?
 
-Not alone. Checked in the Cloudflare documentation on 2026-12-24:
+Cloudflare documents these controls and their limits:
 
 | Control | Stops overwrite | Stops delete | Limit |
 | --- | --- | --- | --- |
@@ -76,10 +95,22 @@ Not alone. Checked in the Cloudflare documentation on 2026-12-24:
 
 The design uses all three that exist, and keeps the index in a separate place. **A lock also blocks
 deletion after a revocation**, so nothing that a source owner could withdraw may go into a locked
-bucket. Reduced receipts qualify. Source evidence does not.
+bucket. An owner must establish that reduced receipts under consideration for locking are eligible for the full lock period.
+Receipts with withdrawal obligations need an unlocked retention and removal procedure.
 
 ## Before any pilot
 
 A pilot needs a separate StudioOS owner decision. It must name the account, region, budget, people with
 access and retention period. The implementer must then replace the stand-ins, and repeat the tests in
 `coordination.test.ts` against the real services. The stand-ins copy documented behaviour, not measured behaviour.
+
+### Offline verification
+
+```sh
+node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts --test src/coordination/*.test.ts
+```
+
+The tests cover all cloud adapters disabled, stale and withdrawn authority, duplicates and digest conflicts, out-of-order
+delivery, storage outage, expiry, bounded replay and namespace separation. The disabled test runs local planning with
+empty mock sinks. These cases are useful prerequisites to a provider decision. A provider pilot still requires separate
+authorization and evidence on the exact approved scope.

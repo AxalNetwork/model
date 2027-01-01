@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -39,27 +39,32 @@ export type IntakeConfig = {
   /** Signed lists of approvals, see `rights-approval.ts`. */ rightsApprovals?: unknown[];
 };
 /** The reviews are asked for again before the manifest leaves, so one that is taken back meanwhile does not count. */
-export type PairReviews = { trust: PairTrust; reviews: () => readonly unknown[]; /** Every review that was ever seen to be withdrawn, read again now. */ withdrawn?: () => ReadonlySet<string>; /** Where the record of them ends. */ head?: () => WithdrawnHead };
+export type PairReviews = { trust: PairTrust; reviews: () => readonly unknown[]; /** Every withdrawal seen, including approvals in the current config. */ withdrawn?: (approvals?: readonly unknown[]) => ReadonlySet<string>; /** Where the record of them ends. */ head?: () => WithdrawnHead };
 
 /** The decisions of a config that count, after the names and signatures behind them were checked. */
-export const rightsIn = (c: Pick<IntakeConfig, 'decisions' | 'knownReviewersOnly' | 'rightsApprovals'>, trust: PairTrust | null) => checkRightsReviewers(c.decisions ?? [], trust, { strict: c.knownReviewersOnly, approvals: c.rightsApprovals });
+export const rightsIn = (c: Pick<IntakeConfig, 'decisions' | 'knownReviewersOnly' | 'rightsApprovals'>, trust: PairTrust | null, refresh?: PairReviews['withdrawn']) =>
+  checkRightsReviewers(c.decisions ?? [], trust && refresh ? { ...trust, withdrawn: refresh(c.rightsApprovals) } : trust, { strict: c.knownReviewersOnly, approvals: c.rightsApprovals });
 
 export function runIntake(tabs: Tab[], cfg: IntakeConfig, beforeReading = false, by: PairReviews | null = null) {
   const r = readTab(tabs, cfg.resource), e = readTab(tabs, cfg.evidence);
   const at = { register: registerDigest(r.rows, e.rows), scope: scopeDigest(cfg.scope), purpose: cfg.purpose, asOf: cfg.asOf };
   const verify = () => verifyPairReviews([...(cfg.adjudications ?? []).map(() => null), ...(by?.reviews() ?? [])], by?.trust ?? null, at);
   const verified = verify(), reconciliation = reconcile(r.rows, e.rows, verified);
-  const rights = rightsIn(cfg, by?.trust ?? null);
+  const currentRights = () => rightsIn(cfg, by?.trust ?? null, by?.withdrawn);
+  const rights = currentRights();
   const manifest = buildManifest({ reconciliation, observations: cfg.observations ?? [], scope: cfg.scope, decisions: rights.decisions, revocations: cfg.revocations ?? [], purpose: cfg.purpose, asOf: cfg.asOf, beforeReading });
   const summary = { ...sanitizedSummary(reconciliation, manifest), blankRows: r.blankRows + e.blankRows, unapprovedColumnsDropped: r.unapprovedColumns + e.unapprovedColumns };
-  if (digestOf(verify()) !== digestOf(verified)) throw new IntakeError('a review changed while the manifest was made; run again');
+  if (digestOf(verify()) !== digestOf(verified) || digestOf(currentRights()) !== digestOf(rights)) throw new IntakeError('a review changed while the manifest was made; run again');
   const listed = new Set(manifest.entries.map((x) => x.locator)), succession = successionIssues(reconciliation, (l) => listed.has(l));
   return { reconciliation, manifest, summary, at, succession, rightsReviewers: { refused: rights.refused, unproven: rights.unproven, unsigned: rights.unsigned, refusedSignatures: rights.refusedSignatures } };
 }
 
 /** Two passes over an export: what the index and the register say decides which files are opened, and only then are digests taken. */
 export function runExport(tabs: Tab[], cfg: Omit<IntakeConfig, 'observations'>, e: OpenedExport, a: Authority, by: PairReviews | null = null) {
-  const first = runIntake(tabs, { ...cfg, observations: e.observations }, true, by), { observations, notOpened } = e.pin(first.manifest, a);
+  const first = runIntake(tabs, { ...cfg, observations: e.observations }, true, by);
+  const withdrawnReviews = by?.withdrawn || a.withdrawnReviews
+    ? () => new Set([...(a.withdrawnReviews?.() ?? []), ...(by?.withdrawn?.(cfg.rightsApprovals) ?? [])]) : undefined;
+  const { observations, notOpened } = e.pin(first.manifest, withdrawnReviews ? { ...a, withdrawnReviews } : a);
   return { ...runIntake(tabs, { ...cfg, observations }, false, by), notOpened };
 }
 
@@ -73,17 +78,35 @@ export function openPairReviews(reviews: string | undefined, reviewers: string |
   // A host that pinned a list relies on it. Leaving it out must not be the way around what it demands.
   if (!reviewers) { if (reviews || pin) throw new IntakeError(reviews ? 'reviews need the list of reviewers' : 'the host approved a list of reviewers, so --reviewers is required'); return null; }
   const base = openTrust(readPrivate(reviewers), pin, sha256, clock), withdrawn = new Set(base.withdrawn), trust = { ...base, withdrawn }, record = join(dirname(reviewers), WITHDRAWN);
-  const stored = () => openWithdrawn(existsSync(record) ? json(record) : null, seen);
-  const read = () => {
+  let latest = seen;
+  const stored = () => {
+    const entries = openWithdrawn(existsSync(record) ? json(record) : null, latest);
+    const h = withdrawnHead(entries);
+    latest = `${h.seq}:${h.digest}`;
+    return entries;
+  };
+  const read = (approvals: readonly unknown[] = []) => {
     const x = reviews ? json(reviews) : [];
     if (!Array.isArray(x)) throw new IntakeError('the reviews are not a list');
-    const old = stored(), now = keepWithdrawn(old, x, trust, clock);
+    const old = stored();
+    let now = keepWithdrawn(old, x, base, clock, approvals);
     // Written before anybody relies on it. If it cannot be written, there is no run.
-    if (now !== old) writePrivate(privateDir(dirname(reviewers)), WITHDRAWN, { schemaVersion: 'intake-withdrawn-reviews/1', entries: now });
+    if (now !== old) {
+      const dir = privateDir(dirname(reviewers)), lock = join(dir, `${WITHDRAWN}.lock`);
+      let fd: number;
+      try { fd = openSync(lock, 'wx', 0o600); } catch { throw new IntakeError('the withdrawal history cannot be locked; verify the private ledger before trying again'); }
+      try {
+        const current = stored();
+        now = keepWithdrawn(current, x, base, clock, approvals);
+        if (now !== current) writePrivate(dir, WITHDRAWN, { schemaVersion: 'intake-withdrawn-reviews/1', entries: now });
+        const h = withdrawnHead(now);
+        latest = `${h.seq}:${h.digest}`;
+      } finally { closeSync(fd); unlinkSync(lock); }
+    }
     for (const e of now) withdrawn.add(e.review);
     return x;
   };
-  return { trust, reviews: read, withdrawn: () => { read(); return withdrawn; }, head: () => withdrawnHead(stored()) };
+  return { trust, reviews: read, withdrawn: (approvals) => { read(approvals); return withdrawn; }, head: () => withdrawnHead(stored()) };
 }
 
 /** The form that AXAL_WITHDRAWN_REVIEWS_SEEN takes. */
@@ -101,7 +124,9 @@ function main(argv: string[]): number {
     return 0;
   }
   if (command === 'rights') {
-    const c = json(v['config'] as string) as IntakeConfig, { has } = signedDecisions(c.rightsApprovals ?? [], by!.trust), open = (c.decisions ?? []).filter((d) => d.verdict === 'allow' && d.reviewer === as && !has(d));
+    const c = json(v['config'] as string) as IntakeConfig;
+    by!.withdrawn?.(c.rightsApprovals);
+    const { has, isWithdrawn } = signedDecisions(c.rightsApprovals ?? [], by!.trust), open = (c.decisions ?? []).filter((d) => d.verdict === 'allow' && d.reviewer === as && !has(d) && !isWithdrawn(d));
     if (!open.length) { console.log(JSON.stringify({ toSign: null, decisions: 0 }, null, 2)); return 0; }
     const approval = draftRightsApproval(open, as, by!.trust);
     // The reviewer signs digests, so the decisions behind them lie beside the approval, to be read first.

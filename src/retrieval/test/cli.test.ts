@@ -72,7 +72,7 @@ const list = (...adapters: object[]) => { const b = Buffer.from(JSON.stringify({
 test('an approved adapter opens, and everything that differs from the approval is refused', () => {
   const NOW = '2026-06-01T00:00:00Z', stand = (adapter: object, digest = ENTRY.digest as string) => () => ({ adapter: adapter as never, digest }), drivers = { 'stand-in': stand(new TrigramEmbedder()), ranker: stand(new OverlapReranker()) };
   const ok = openAdapters(list(ENTRY, RANK), ['local-embed', 'local-rank'], drivers, () => NOW);
-  assert.deepEqual([ok.embedder!.model, ok.reranker!.model], [`trigram-hash/1@${ENTRY.digest}`, `word-overlap/1@${ENTRY.digest}`]);
+  assert.deepEqual([ok.embedder!.model, ok.reranker!.model], [`trigram-hash/1@${ENTRY.digest}@512d`, `word-overlap/1@${ENTRY.digest}`]);
   for (const [over, why] of [[{ digest: 'latest' }, /digest/], [{ path: '/x' }, /unknown field/], [{ name: '../x' }, /plain word/], [{ approvedBy: ' ' }, /nobody approved/], [{ dims: 0 }, /vector size/], [{ expiresAt: '2025-01-01T00:00:00Z' }, /no valid time|before it starts/], [{ kind: 'tool' }, /no kind/]] as const) assert.throws(() => list({ ...ENTRY, ...over }), why);
   assert.throws(() => list(ENTRY, ENTRY), /repeated/);
   const open = (e: object, d: object, now = NOW) => () => openAdapters(list(e), ['local-embed'], d as never, () => now);

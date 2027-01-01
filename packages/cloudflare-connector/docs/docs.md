@@ -83,9 +83,10 @@ and an entry in the reference. If the document does not state something, write t
 
 - A new version 4.x may add operations and fields. Consumers must ignore fields they do not know.
 - A new operation needs a new grant. No update gives anybody more access.
-- To go back, use the earlier commit. The host stores the audit log of the engine, the shared state and
-  the request quota. Keep the files. Without the shared state, a revoked token could be installed again. Without the
-  quota, every limit starts again.
+- Follow the [installed upgrade and rollback guide](operator-guide.md#installed-31-to-40-rehearsal). Retain
+  the audit prefix and live quota file. Restore a predecessor rate file only after the longest quiet period
+  and after verifying the record of withdrawals and manifest revision changes. Keep the host stopped if
+  any part of that record is unavailable.
 
 ## Incidents
 

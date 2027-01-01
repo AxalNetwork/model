@@ -280,3 +280,24 @@ test('a directory that fails, or answers anything but yes, proves no independenc
   assert.equal(ask(() => { throw new Error('the directory cannot be read'); }), false);
   for (const odd of [false, undefined, null, 'no', 1, Promise.resolve(true)]) assert.equal(ask(() => odd), false);
 });
+
+test('lookup rechecks signed review, controller and expiry after its last ledger read', () => {
+  for (const change of [
+    (x: ReturnType<typeof signed>, m: ReturnType<ReturnType<typeof signed>['admitted']>) => {
+      x.proofs.withdraw(m.review, attest(signerOf(REVIEWER), { purpose: 'revocation', project: x.world.engine.project, digest: withdrawalOf(m.review) }, x.clock));
+    },
+    (x: ReturnType<typeof signed>) => { x.known.directory = under(APPROVER, 'engineering'); },
+    (x: ReturnType<typeof signed>) => { x.clock.advance(Date.parse('2027-02-01T00:00:00.000Z') - x.clock.nowMs()); },
+  ]) {
+    const x = signed(), m = x.admitted();
+    try {
+      assert.deepEqual(find(x.s), [m.l.id]);
+      let reads = 0;
+      const found = x.s.lookup({ paths: [FILE], code: code(), ledger: () => {
+        if (++reads === 2) change(x, m);
+        return [];
+      } });
+      assert.deepEqual(found, []);
+    } finally { x.db.close(); }
+  }
+});

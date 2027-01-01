@@ -13,12 +13,13 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import ts from 'typescript';
+import { NODE_ENGINE } from '../../../scripts/runtime-policy.ts';
 import { INTERFACE_VERSION } from '../architecture/types.ts';
 
 const HERE = fileURLToPath(new URL('../', import.meta.url));
 const ROOT = resolve(HERE, '../..');
 export const CONTRACTS = '@axalnetwork/engineering-contracts', CONNECTOR = '@axalnetwork/cloudflare-connector';
-const COMMON = { private: true, license: 'UNLICENSED', type: 'module', engines: { node: '>=22.24.0 <25' }, files: ['dist'] };
+const COMMON = { private: true, license: 'UNLICENSED', type: 'module', engines: { node: NODE_ENGINE }, files: ['dist'] };
 
 /** Every source file that the entry points need. A file of another module is an error, so nothing private can slip in. */
 export function portableFiles(entries: readonly string[] = ['index.ts', 'host-only.ts', 'testing/index.ts']): string[] {

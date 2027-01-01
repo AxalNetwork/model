@@ -7,11 +7,16 @@ which never reach a client.
 **Status:** works offline against a mock with two accounts. It has not been run against a real Cloudflare
 account, and nobody has reviewed it independently.
 
-Try it from the root of the repository. It needs no account and no credential:
+Try it from the root of the repository. Use Node 22.24.0 or 24.24.0 and Python 3. Prepare the locked npm cache
+before the offline demonstration. It needs no Cloudflare account or credential:
 
 ```bash
+npm ci --offline --ignore-scripts
 python3 packages/cloudflare-connector/examples/stdio_client.py
 ```
+
+If the cache is incomplete, prepare the dependencies from the repository lock before continuing. For the
+operator and scope exercises, see [Rehearsal](docs/two-operators.md#scripted-walkthrough).
 
 | Read | For |
 | --- | --- |

@@ -77,12 +77,17 @@ For the questions of #93 and the rehearsal of #141. Everything is exported by `s
 |---|---|---|
 | `new EvidenceStore(path, { readOnly: true })` | Open an index that exists | Writes nothing |
 | `ask(question, options)` | Quotes without a model, or a `reason` for a refusal | Rights are read before the search and again before the answer leaves |
-| `askParts(question, options)` | Asks each part of a question on its own. `answered`, `partial` or `abstained`, and `open` names each part without an answer | Every part has all checks of `ask`, and all are read again at the end. Off unless a host calls it |
+| `askParts(question, options)` | Asks each part of a question on its own. `answered`, `partial` or `abstained`, and `open` names each part without an answer | Checks each part's evidence scope and rechecks every result before release. Off unless a host calls it |
 | `write(question, { ...options, writer })` | Lets a local model write claims, and checks each | Everything shown is read again under current rights at the end |
 | `checkAnswer(question, claims, options)` | Checks claims from elsewhere: `verified`, `partial` or `refused`, with a reason for each claim that is dropped | Keep only `kept`. `dropped[].text` is the refused claim, so do not repeat it |
 | `judge(claim, quote, question)` | One claim against one quotation, without rights | Not enough for an answer. Reasons a caller may meet: `only_in_a_name`, `only_in_a_message` and `only_in_disabled_code` say that the words stand in code but state nothing |
 | `conflictBetween(question, a, b)` | Whether two passages say different things about what is asked, amount by amount | Rules, no model. It shows both sides and never picks one. 10 of 23 real disagreements of the published sets are shown, and 4 pairs that agree |
 | `askedTwin(question, a, b)` | Which of two alike passages about different subjects the question names, or none | Not a verdict on either |
+
+An `askParts` result includes the original question and the unmodified text of each part. Each part's `scope` contains its half-open offsets into that question (UTF-16), resolved or explicit entities, reporting periods, metric, currencies, stage and reference status. The `question` on a part is its search query and may repeat an antecedent or an inherited constraint. When a reference is ambiguous, ask for clarification using the original span. `open` also reports an unverified scope, overflow beyond the part budget or cancellation. Preserve ordinary conflict evidence and refusal reasons in the individual part results.
+
+Use `node --import ./test/support/offline.ts src/retrieval/test/multipart-evidence.ts` for the synthetic scope cases and add `--public` for the paired venture replay. All arms use the same adjacent published pairs and there are no model calls. The JSON includes the pair IDs, fact coverage, wrong quotations, wrong part assignments, abstentions and p95. Use the same fixture and corpus on the baseline and candidate. The published fixtures support the integration replay for #141. Use a separate unseen evaluation before changing any host default.
+
 
 - `now` and `ledger` in the options are functions. They are called again at every check, so pass live ones and not stored values.
 - Refusals: `needs_live_observation`, `conflicting_evidence`, `weak_evidence`, `insufficient_authorized_evidence`, `outdated_evidence`,

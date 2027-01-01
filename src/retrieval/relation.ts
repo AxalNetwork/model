@@ -11,10 +11,19 @@ export type Relation = { holds: boolean; reason: string; contradicts: boolean };
 /** `t` is what is compared. `w` is the word as written, which tells how something that was left out was attached. */
 type Token = { t: string; w: string };
 const NUMBER_WORDS: Record<string, string> = Object.fromEntries('zero one two three four five six seven eight nine ten eleven twelve'.split(' ').map((w, i) => [w, String(i)]));
-const SCALE: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mn: 1e6, million: 1e6, bn: 1e9, b: 1e9, billion: 1e9 };
+const SCALE: Record<string, number> = { k: 3, thousand: 3, m: 6, mn: 6, million: 6, bn: 9, b: 9, billion: 9 };
 const MONEY: Record<string, string> = { $: 'usd', '€': 'eur', '£': 'gbp', dollar: 'usd', dollars: 'usd', usd: 'usd', euro: 'eur', euros: 'eur', eur: 'eur', pound: 'gbp', pounds: 'gbp', gbp: 'gbp', crown: 'crown', crowns: 'crown' };
 const UNITS: [string, RegExp][] = [['ms', /^(?:ms|milliseconds?)$/], ['second', /^(?:s|secs?|seconds?)$/], ['minute', /^(?:mins?|minutes?)$/], ['hour', /^(?:h|hrs?|hours?)$/], ['day', /^days?$/], ['week', /^weeks?$/], ['month', /^months?$/], ['quarter', /^quarters?$/], ['year', /^years?$/], ['kb', /^(?:kb|kilobytes?)$/], ['mb', /^(?:mb|megabytes?)$/], ['gb', /^(?:gb|gigabytes?)$/], ['tb', /^(?:tb|terabytes?)$/]];
 const unitOf = (w: string) => UNITS.find(([, r]) => r.test(w))?.[0];
+
+/** Shift a decimal point without rounding a quantity or dropping its sign. */
+function exactNumber(written: string, scale: number, negative: boolean): string {
+  const [whole, fraction = ''] = written.replace(/,$/, '').split('.') as [string, string?];
+  if (whole.includes(',') && !/^\d{1,3}(?:,\d{3})+$/.test(whole)) return `${negative ? '-' : ''}${written}`;
+  const digits = whole.replace(/,/g, '') + fraction, point = digits.length - fraction.length + scale;
+  const head = digits.slice(0, point).padEnd(point, '0').replace(/^0+(?=\d)/, ''), tail = digits.slice(point).replace(/0+$/, '');
+  return `${negative && (head !== '0' || tail) ? '-' : ''}${head}${tail ? `.${tail}` : ''}`;
+}
 
 /** Fixed phrases with one meaning. The longest come first. `~` marks a word that carries meaning and may never be skipped unseen. */
 const PHRASES: [RegExp, string][] = [
@@ -42,11 +51,15 @@ function row(text: string): Token[] {
   // Names in code marks stay whole, so that a word in them is not read as a phrase.
   const marks: string[] = [];
   let s = text.normalize('NFKC').replace(/(?<=\b(?:in|since|until|by|of|before|after|during|from|this|last|next|on|\d) )May\b/gi, (m) => (m === 'may' ? m : 'maymonth')).replace(/`([^`]+)`/g, (_, x: string) => ` \u0001${marks.push(x.toLowerCase()) - 1}\u0001 `).replace(/\*\*|__(?=\w)|(?<=\w)__/g, '').toLowerCase();
-  s = s.replace(/([$€£])\s?(\d[\d,]*(?:\.\d+)?)\s?(k|thousand|mn?|million|bn?|billion)?\b/g, (_, c: string, n: string, k?: string) => ` ${n}${k ? ` ${k}` : ''} ${MONEY[c]} `);
+  s = s.replace(/(?<![\p{L}\p{N}_.])(?:minus\s+|[-−]\s*)(?=[$€£])/gu, ' ~negative ');
+  s = s.replace(/([$€£])\s?([-−])?(\d[\d,]*(?:\.\d+)?)\s?(k|thousand|mn?|million|bn?|billion)?\b/g, (_, c: string, sign: string | undefined, n: string, k?: string) => ` ${sign ? '~negative ' : ''}${n}${k ? ` ${k}` : ''} ${MONEY[c]} `);
+  s = s.replace(/(?<![\p{L}\p{N}_.])(?:\bminus\s+|[-−]\s*)(?=\d)/gu, ' ~negative ');
+  s = s.replace(/\b(?:percentage[ -]points?|percent[ -]points?)\b/g, ' pp ');
   for (const [r, to] of PHRASES) s = s.replace(r, to);
   const raw = s.match(/\u0001\d+\u0001|~\p{L}+|q-\p{L}+|\d[\d,]*(?:\.\d+)?|[\p{L}\p{N}_][\p{L}\p{N}_./-]*[\p{L}\p{N}_]|[\p{L}\p{N}_]|%|[.,;:()|—–]/gu) ?? [], out: Token[] = [];
   for (let i = 0; i < raw.length; i++) {
     const w = raw[i]!;
+    if (w === '~negative' && /^\d/.test(raw[i + 1] ?? '')) continue;
     if (w[0] === '\u0001') { out.push({ t: `\`${marks[Number(w.slice(1, -1))]!.replace(/\(\)$/, '')}`, w }); continue; }
     if (w[0] === '~') { out.push({ t: w === '~leads' ? 'head' : w.slice(1) === 'not' ? 'not' : w, w }); continue; }
     if (w.startsWith('q-')) { out.push({ t: `q${['first', 'second', 'third', 'fourth'].indexOf(w.slice(2)) + 1}`, w }); continue; }
@@ -56,12 +69,13 @@ function row(text: string): Token[] {
     if (often) { out.push({ t: `per-${often[1] === 'dai' ? 'day' : often[1]}`, w }); continue; }
     const glued = /^(\d[\d,]*(?:\.\d+)?)([a-z]+)$/.exec(w), n = NUMBER_WORDS[w] ?? glued?.[1] ?? (/^\d[\d,]*(?:\.\d+)?$/.test(w) ? w : undefined);
     if (n !== undefined) {
-      let value = Number(n.replace(/,/g, '')), next = glued?.[2] ?? raw[i + 1]?.replace(/^-/, ''), took = glued ? 0 : 1;
+      let scale = 0, next = glued?.[2] ?? raw[i + 1]?.replace(/^-/, ''), took = glued ? 0 : 1;
+      const negative = raw[i - 1] === '~negative';
       if (glued && !SCALE[next!] && !unitOf(next!)) { out.push({ t: w, w }); continue; }
-      if (next && SCALE[next] && (glued || next.length > 1 || MONEY[raw[i + 2] ?? ''])) { value *= SCALE[next]!; i += took; next = raw[i + 1]; took = 1; }
-      const unit = next === '%' ? '%' : next ? MONEY[next] ?? unitOf(next) : undefined;
+      if (next && SCALE[next] && (glued || next.length > 1 || MONEY[raw[i + 2] ?? ''])) { scale = SCALE[next]!; i += took; next = raw[i + 1]; took = 1; }
+      const unit = next === '%' || next === 'pp' ? next : next ? MONEY[next] ?? unitOf(next) : undefined;
       if (unit) i += took;
-      out.push({ t: `#${Math.round(value * 1e6) / 1e6}${unit ? ` ${unit}` : ''}`, w }); continue;
+      out.push({ t: `#${exactNumber(n, scale, negative)}${unit ? ` ${unit}` : ''}`, w }); continue;
     }
     if (SILENT.has(w)) { out.push({ t: '', w }); continue; }
     if (/[_./]|\d/.test(w)) { out.push({ t: w.includes('_') || w.includes('/') || w.includes('.') ? `\`${w}` : w, w }); continue; }
@@ -109,6 +123,7 @@ function forms(r: Token[]): Token[][] {
 const LIMITS = /^(?:only|unless|except|if|until|when|once|provided|subject|approval|propos|plan|expect|estimat|draft|target|intend|would|should|could|might|perhap|probab|likel|maybe|hope|not|~\w+|partl|partial|most|almost|near|without|pending|depend|assum|accord|sai|say|claim|think|thought|believ|report|alleg|rumou?r|argu|suggest)/;
 /** Words that open a condition. If one more part of it follows, the claim gives half a condition. */
 const CONDITION = /^(?:if|unless|when|only|except|until|once|provided)$/;
+const MONTH_NAME = /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|maymonth|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)$/;
 const PLACE = /^(?:in|for|on)$/, ENVIRONMENT = /^(?:production|prod|staging|preview|previews|development|dev|test|testing)$/;
 /** Why leaving these words out changes what is said, or `null`. `next` is what follows the claim in the statement. */
 function dropped(before: Token[], after: Token[], amount: boolean, capital: (w: string) => boolean, asked: ReadonlySet<string>, conditional: boolean): string | null {
@@ -127,8 +142,9 @@ function dropped(before: Token[], after: Token[], amount: boolean, capital: (w: 
   if (next1 && (next1.w === 'or' || (conditional && next1.w === 'and'))) return 'condition_or_qualifier_dropped';
   const stop = after.findIndex((x, i) => PART(x, after[i + 1]) || (amount && ((x.w === 'and' && after.slice(i).some((y) => y.t[0] === '#')) || (x.w === ',' && after[i + 1]?.t === '~about')))), rest = stop < 0 ? after : after.slice(0, stop);
   // "At most 5 times" may be left out as a whole. Only the number without "at most" would be wrong.
-  if (rest.some((x, i) => LIMITS.test(x.t) && !(/^~(?:atmost|atleast|about|over|under)$/.test(x.t) && rest[i + 1]?.t[0] === '#'))) return 'condition_or_qualifier_dropped';
+  if (rest.some((x, i) => (LIMITS.test(x.t) || x.w === 'provided') && !(/^~(?:atmost|atleast|about|over|under)$/.test(x.t) && rest[i + 1]?.t[0] === '#'))) return 'condition_or_qualifier_dropped';
   if (rest.some((x) => ENVIRONMENT.test(x.w) && !free(x))) return 'quote_is_about_another_environment';
+  if (amount && rest.some((x, i) => /^(?:in|for|during|through|over|as|at)$/.test(x.w) && rest.slice(i + 1, i + 5).some((y) => (/^(?:q[1-4]|#(?:19|20)\d{2})$/i.test(y.t) || MONTH_NAME.test(y.w)) && !free(y)))) return 'reporting_period_dropped';
   const next = rest.find((x) => x.w === 'of' ? !free(rest[rest.indexOf(x) + 1] ?? x) || !words(rest).every(free) : !free(x) || ENDS.test(x.w));
   if (next && !ENDS.test(next.w) && !OPENS.test(next.w)) return /^per-/.test(next.t) ? 'unit_dropped' : 'scope_dropped';
   if (rest.some((x, i) => (amount && (/^per-/.test(x.t) || /^(?:per|each|every)$/.test(x.w) || (/^(?:for|during|in|over)$/.test(x.w) && /^(?:the)$/.test(rest[i + 1]?.w ?? '') && /^(?:first|last|next)$/.test(rest[i + 2]?.w ?? '')))) || (PLACE.test(x.w) && rest.slice(i + 1, i + 3).some((y) => capital(y.w) && !free(y))))) return 'scope_dropped';
@@ -178,7 +194,7 @@ function inTable(claim: string, lines: string[]): Relation {
   for (const r of own) {
     const used = r.slice(1).flatMap((v, i) => (has(v) ? [i + 1] : [])), known = new Set([...r[0]!, ...head[0] ?? [], ...used.flatMap((i) => [...r[i]!, ...head[i] ?? []])]);
     // A bare number says nothing until its column is named.
-    if (used.length && used.every((i) => (head[i] ?? []).some((h) => said.includes(h)) || r[i]!.every((v) => !/^#[\d.]+$/.test(v))) && said.every((t) => known.has(t))) return { holds: true, reason: 'quote_entails_claim', contradicts: false };
+    if (used.length && used.every((i) => (head[i] ?? []).some((h) => said.includes(h)) || r[i]!.every((v) => !/^#-?[\d.]+$/.test(v))) && said.every((t) => known.has(t))) return { holds: true, reason: 'quote_entails_claim', contradicts: false };
   }
   return no('relation_not_in_quote');
 }

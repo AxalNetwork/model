@@ -42,7 +42,7 @@ function readAccess(path: string): Access {
 
 /** `drivers` come from the program that starts this one, such as the host that owns the inference gateway. */
 export async function main(argv: string[], drivers: Readonly<Record<string, Driver>> = {}): Promise<number> {
-  const { positionals: [command, ...rest], values: v } = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(['db', 'access', 'repo', 'commit', 'match', 'cases', 'now', 'graph', 'models', 'in', 'role', 'type', 'strategy'].map((k) => [k, { type: 'string' as const }])) });
+  const { positionals: [command, ...rest], values: v } = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(['db', 'access', 'repo', 'commit', 'match', 'cases', 'now', 'graph', 'models', 'compare-lanes', 'in', 'role', 'type', 'strategy'].map((k) => [k, { type: 'string' as const }])) });
   const need = (k: string): string => { const x = v[k]; if (typeof x !== 'string') throw new RetrievalError(`--${k} is required`); return x; };
   if (!['index-code', 'ask', 'eval', 'diagnose', 'compare'].includes(command ?? '')) throw new RetrievalError('usage: cli.ts index-code|ask|eval|diagnose|compare');
   const accessPath = need('access'), access = (): Access => readAccess(accessPath);
@@ -88,7 +88,9 @@ export async function main(argv: string[], drivers: Readonly<Record<string, Driv
       return 0;
     }
     if (command === 'compare') {
-      const r = await compareSearch(JSON.parse(readFileSync(need('cases'), 'utf8')) as CaseSet, o, arms(models), { clock: () => performance.now(), memory: () => process.memoryUsage().rss });
+      const lanes = list('compare-lanes');
+      if (lanes?.some((lane) => lane !== 'code' && lane !== 'research' && lane !== 'live')) throw new RetrievalError('--compare-lanes takes code, research or live');
+      const r = await compareSearch(JSON.parse(readFileSync(need('cases'), 'utf8')) as CaseSet, o, arms(models, lanes as Reader['lanes']), { clock: () => performance.now(), memory: process.memoryUsage.rss, sampleRss: process.memoryUsage.rss });
       console.log(table(r));
       // Ids only: the questions and answers of an evaluation set stay in its own file.
       console.log(JSON.stringify({ ...r, rows: r.rows.map(({ failures, ...x }) => ({ ...x, failed: failures.map((f) => f.id) })) }));

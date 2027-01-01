@@ -2,7 +2,7 @@ import { systemClock, type Clock } from '#shared';
 import { canonicalJson, digestOf, sha256, utcMs, type Chunk, type Locator, ledgerHead, verifyLedger, type LedgerEntry, evaluateRights, isRevoked, type RightsDecision, PDF_PARSER, type HeldPage } from '../intake/index.ts';
 import { RetrievalError } from './error.ts';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
-import { dot, unit, type Embedder } from './embed.ts';
+import { checkedEmbeddings, dot, unit, type Embedder } from './embed.ts';
 import { QUOTES } from './quote.ts';
 import { roleOf, type Role } from './rank.ts';
 import { HEAD_CHARS, hasNotice, standingOf, type Standing } from './standing.ts';
@@ -148,11 +148,26 @@ export class EvidenceStore {
     this.assertCurrent(ledger);
     if (ledger.length > Number(this.#meta('ledger_seq') ?? 0)) { this.#set('ledger_seq', String(ledger.length)); this.#set('ledger_digest', ledgerHead(ledger).digest); }
   }
-  /** Whether the text may still be kept here, for any purpose it was reviewed for. */
+  /** Installs the current withdrawal head before slow cleanup or a restore. Older readers fail immediately. */
+  fenceWithdrawals(ledger: LedgerEntry[]): { head: ReturnType<typeof ledgerHead>; cachedAnswers: number } {
+    return this.#tx(() => {
+      const previous = Number(this.#meta('ledger_seq') ?? 0);
+      this.#see(ledger);
+      const cachedAnswers = ledger.length > previous ? this.cachedAnswers : 0;
+      if (ledger.length > previous) this.#bump();
+      return { head: ledgerHead(ledger), cachedAnswers };
+    });
+  }
+
+  /** Keep index copies only while at least one approved purpose can retrieve them. Storage rights alone belong at the source. */
   #mayHold(s: { rights_key: string; revision: string; digest: string }, ledger: LedgerEntry[], now: string, memo: Map<string, boolean>): boolean {
-    if (isRevoked(ledger, { sourceKey: s.rights_key, contentDigest: s.digest, use: 'indexing' })) return false;
+    const source = { sourceKey: s.rights_key, revision: s.revision, contentDigest: s.digest, use: 'retrieval' as const };
+    if (isRevoked(ledger, source)) return false;
     const k = `${s.rights_key}|${s.revision}`;
-    if (!memo.has(k)) { const ds = this.#decisions(s.rights_key); memo.set(k, [...new Set(ds.map((d) => d.purpose))].some((purpose) => evaluateRights(ds, ledger, { sourceKey: s.rights_key, revision: s.revision, use: 'indexing', purpose, now }).allowed)); }
+    if (!memo.has(k)) {
+      const ds = this.#decisions(s.rights_key);
+      memo.set(k, [...new Set(ds.map((d) => d.purpose))].some((purpose) => evaluateRights(ds, ledger, { ...source, purpose, now }).allowed));
+    }
     return memo.get(k)!;
   }
 
@@ -261,23 +276,42 @@ export class EvidenceStore {
     this.#db.prepare('DELETE FROM source WHERE id=?').run(source);
   }
 
-  /** `read` is asked before every batch, so withdrawn or expired text never reaches the model. */
-  async embedAll(e: Embedder, read: () => { ledger: LedgerEntry[]; now: string }): Promise<number> {
+  /** Indexing callers can prepare the archive. A retrieval comparison supplies its current reader and source filters. */
+  async embedAll(e: Embedder, read: () => { ledger: LedgerEntry[]; now: string } | Filter): Promise<number> {
     if (e.local !== true) throw new RetrievalError('only a local embedder may read the index');
-    const rows = this.#db.prepare('SELECT c.id, c.text, s.rights_key, s.revision, s.digest FROM chunk c JOIN source s ON s.id=c.source WHERE NOT EXISTS (SELECT 1 FROM vector v WHERE v.chunk=c.id AND v.model=?) ORDER BY c.id').all(e.model);
-    let done = 0;
-    for (let i = 0; i < rows.length; i += 64) {
-      const { ledger, now } = read(), memo = new Map<string, boolean>();
-      this.assertCurrent(ledger);
-      const batch = rows.slice(i, i + 64).filter((r) => this.#mayHold(r as never, ledger, now, memo));
+    const select = 'SELECT s.*, c.id AS row_id, c.chunk_id, c.digest AS chunk_digest, c.text FROM chunk c JOIN source s ON s.id=c.source';
+    const page = this.#db.prepare(`${select} WHERE c.id>? AND c.id<=? AND NOT EXISTS (SELECT 1 FROM vector v WHERE v.chunk=c.id AND v.model=?) ORDER BY c.id LIMIT 64`);
+    const current = this.#db.prepare(`${select} WHERE c.id=?`);
+    const put = this.#db.prepare('INSERT INTO vector VALUES(?,?,?) ON CONFLICT(chunk, model) DO NOTHING');
+    const last = this.#db.prepare('SELECT coalesce(max(id),0) AS id FROM chunk').get()!.id as number;
+    const mayUse = (f: ReturnType<typeof read>) => {
+      this.assertCurrent(f.ledger);
+      const indexing = new Map<string, boolean>(), retrieval = new Map<string, boolean>(), held = this.#suspended(), now = utcMs(f.now);
+      return (r: Row) => {
+        const source = { rights_key: r.rights_key as string, revision: r.revision as string, digest: r.digest as string };
+        if (!('reader' in f)) return this.#mayHold(source, f.ledger, f.now, indexing);
+        if (this.#gate(r, f, now, retrieval, held) !== 'allowed') return false;
+        return this.#embeddingRight(r, f, indexing);
+      };
+    };
+    let cursor = 0, done = 0;
+    while (cursor < last) {
+      const allowed = mayUse(read()), rows = page.all(cursor, last, e.model);
+      if (!rows.length) break;
+      cursor = rows.at(-1)!.row_id as number;
+      const batch = rows.filter(allowed);
       if (!batch.length) continue;
-      const vs = await e.embed(batch.map((r) => r.text as string));
-      if (vs.length !== batch.length || vs.some((v) => v.length !== e.dims)) throw new RetrievalError('embedder returned the wrong shape');
-      // Rows removed while the model ran are skipped, so a revoked passage does not come back as a vector. The same goes for a right that ran out meanwhile.
-      const after = read(), still = new Map<string, boolean>();
-      this.assertCurrent(after.ledger);
-      this.#tx(() => batch.forEach((r, k) => { if (!this.#mayHold(r as never, after.ledger, after.now, still)) return; const v = unit(vs[k]!); this.#db.prepare('INSERT INTO vector SELECT id, ?, ? FROM chunk WHERE id=? AND text=?').run(e.model, new Uint8Array(v.buffer, v.byteOffset, v.byteLength), r.id as number, r.text as string); }));
-      done += batch.filter((r) => this.#mayHold(r as never, after.ledger, after.now, still)).length;
+      const vectors = checkedEmbeddings(await e.embed(batch.map((r) => r.text as string)), batch.length, e.dims).map(unit);
+      const after = read();
+      this.#tx(() => {
+        const still = mayUse(after);
+        for (const [k, before] of batch.entries()) {
+          const row = current.get(before.row_id as number);
+          if (!row || row.chunk_id !== before.chunk_id || row.chunk_digest !== before.chunk_digest || row.digest !== before.digest || !still(row)) continue;
+          const v = vectors[k]!;
+          done += Number(put.run(row.row_id as number, e.model, new Uint8Array(v.buffer, v.byteOffset, v.byteLength)).changes);
+        }
+      });
     }
     return done;
   }
@@ -327,6 +361,15 @@ export class EvidenceStore {
     // A withdrawal can also name bytes, which differ from file to file under one key.
     return memo.get(k) && !isRevoked(f.ledger, { sourceKey: s.rights_key as string, contentDigest: s.digest as string, use: 'retrieval' }) ? 'allowed' : 'withheld';
   }
+  #embeddingRight(s: Row, f: Filter, memo: Map<string, boolean>): boolean {
+    const sourceKey = s.rights_key as string, revision = s.revision as string, contentDigest = s.digest as string;
+    const key = JSON.stringify([sourceKey, revision, contentDigest]);
+    if (!memo.has(key)) memo.set(key, evaluateRights(this.#decisions(sourceKey), f.ledger, {
+      sourceKey, revision, contentDigest, purpose: f.reader.purpose, use: 'indexing', now: f.now,
+    }).allowed);
+    return memo.get(key)!;
+  }
+
   /**
    * What this reader may see at this moment, as one digest. A right can end by the clock alone, with no new entry in the ledger and no
    * change to the index, so two runs under one ledger can still have searched different sources.
@@ -334,7 +377,8 @@ export class EvidenceStore {
   view(f: Filter): string {
     this.assertCurrent(f.ledger);
     const now = utcMs(f.now), memo = new Map<string, boolean>(), held = this.#suspended();
-    return digestOf(this.#db.prepare('SELECT source_id, rights_key, lane, scope, revision, digest, observed_at FROM source ORDER BY source_id, revision, lane').all().filter((s) => this.#gate(s, f, now, memo, held) === 'allowed').map((s) => [s.source_id, s.lane, s.revision, s.digest]));
+    const rows = this.#db.prepare('SELECT id, source_id, rights_key, lane, scope, revision, digest, observed_at FROM source ORDER BY source_id, revision, lane').all();
+    return digestOf(rows.filter((s) => this.#gate(s, f, now, memo, held) === 'allowed').map((s) => [s.source_id, s.lane, s.revision, s.digest]));
   }
   /** Decides which sources this reader may see now. Ranking never touches anything else. */
   #authorize(f: Filter): { allowed: number; withheld: number } {
@@ -367,7 +411,8 @@ export class EvidenceStore {
    * With `related`, another word can stand for a question's word at a discount. With `file`, the whole file a passage
    * belongs to adds to its score, because a passage often leaves out what its file is about.
    */
-  search(query: string, f: Filter, limit = 20, vector?: { model: string; query: Float32Array }, o: { related?: (term: string) => string[]; file?: number; /** Also every matching passage of this many leading files. */ deep?: number; /** Asked now and then. When it says yes, the search ends with an error. */ stop?: () => boolean } = {}): Found {
+  search(query: string, f: Filter, limit = 20, vector?: { model: string; query: Float32Array; mode?: 'dense' }, o: { related?: (term: string) => string[]; file?: number; /** Also every matching passage of this many leading files. */ deep?: number; /** Asked now and then. When it says yes, the search ends with an error. */ stop?: () => boolean } = {}): Found {
+    if (o.stop?.()) throw new RetrievalError('search was stopped');
     const auth = this.#authorize(f);
     const { source: srcOf, length: lenOf } = this.#layout(), files = auth.allowed;
     const open = new Uint8Array(1 + (this.#db.prepare('SELECT coalesce(max(id),0) m FROM source').get()!.m as number)), lengths = new Float64Array(open.length);
@@ -413,10 +458,22 @@ export class EvidenceStore {
     }
     const depth = Math.max(limit * 5, 50), scoreOf = (id: number) => (o.file ? passage[id]! + o.file * whole[srcOf[id]!]! : passage[id]!);
     const lexical = new Top(depth);
-    for (let id = 0; id < size; id++) if (passage[id]! > 0) lexical.add(id, scoreOf(id));
+    if (vector?.mode !== 'dense') for (let id = 0; id < size; id++) if (passage[id]! > 0) lexical.add(id, scoreOf(id));
     const ranked = lexical.sorted();
     let final = new Map(ranked);
     if (vector) {
+      let dense: { position: Int32Array; id: Int32Array } | null = null;
+      if (vector.mode === 'dense') {
+        // Use stable chunk-ID positions as tie breakers for the experimental dense arm.
+        dense = { position: new Int32Array(size), id: new Int32Array(size) };
+        let i = 0;
+        for (const r of this.#db.prepare('SELECT id FROM chunk ORDER BY chunk_id').iterate()) {
+          go();
+          const id = r.id as number;
+          dense.position[id] = i;
+          dense.id[i++] = id;
+        }
+      }
       const sim = new Top(depth), want = vector.query.length * 4;
       const row = new Float32Array(vector.query.length), raw = new Uint8Array(row.buffer);
       for (const r of this.#db.prepare('SELECT v.chunk id, v.data FROM vector v JOIN chunk c ON c.id=v.chunk WHERE v.model=? AND c.source IN (SELECT source FROM allowed)').iterate(vector.model)) {
@@ -425,18 +482,23 @@ export class EvidenceStore {
         // The bytes of a row need not start where a number may start, so they are copied, always into the same place.
         raw.set(b); const x = dot(vector.query, row);
         if (!Number.isFinite(x)) throw new RetrievalError('stored vector is not made of numbers');
-        sim.add(r.id as number, x);
+        const id = r.id as number;
+        sim.add(dense ? dense.position[id]! : id, x);
       }
       // Reciprocal rank fusion: the two scores are on different scales, their ranks are not.
       final = new Map();
-      for (const list of [ranked, sim.sorted()]) list.forEach(([id], i) => final.set(id, (final.get(id) ?? 0) + 1 / (60 + i)));
+      ranked.forEach(([id], i) => final.set(id, 1 / (60 + i)));
+      sim.sorted().forEach(([position], i) => {
+        const id = dense ? dense.id[position]! : position;
+        final.set(id, (final.get(id) ?? 0) + 1 / (60 + i));
+      });
     }
     const get = this.#db.prepare(`${HIT} WHERE c.id=?`), chosen = [...final].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, limit);
-    if (o.deep) {
-      const lead = new Set<number>(), have = new Set(chosen.map(([id]) => id)), more: [number, number][] = [];
+    if (o.deep && vector?.mode !== 'dense') {
+      const lead = new Set<number>(), have = new Set(chosen.map(([id]) => id)), more = new Top(limit);
       for (const [id] of chosen) { if (lead.size >= o.deep) break; lead.add(srcOf[id]!); }
-      for (let id = 0; id < size; id++) if (passage[id]! > 0 && lead.has(srcOf[id]!) && !have.has(id)) more.push([id, vector ? 0 : scoreOf(id)]);
-      chosen.push(...more.sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, limit));
+      for (let id = 0; id < size; id++) if (passage[id]! > 0 && lead.has(srcOf[id]!) && !have.has(id)) more.add(id, vector ? 0 : scoreOf(id));
+      chosen.push(...more.sorted());
     }
     const hits = chosen.map(([id, score]) => ({ ...toHit(get.get(id)!, score), passageScore: passage[id]!, fileScore: whole[srcOf[id]!]! }));
     const rowOf = this.#db.prepare('SELECT id, source FROM chunk WHERE chunk_id=?');

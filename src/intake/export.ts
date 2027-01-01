@@ -3,16 +3,16 @@ import { isAbsolute, join, normalize, relative, sep } from 'node:path';
 import { IntakeError, byText, sha256, utcMs } from './canonical.ts';
 import type { Content, ContentReader } from './content.ts';
 import { canonicalLocator } from './locator.ts';
-import { verifyManifest, type Manifest } from './manifest.ts';
+import { linkRefusal, verifyManifest, type Manifest, type ManifestEntry } from './manifest.ts';
 import { outsideGit } from './private-output.ts';
 import { evaluateRights } from './rights.ts';
-import { verifyLedger, type LedgerEntry } from './revocations.ts';
+import { ledgerHead, verifyLedger, type LedgerEntry } from './revocations.ts';
 import type { Observation, RightsDecision } from './types.ts';
 
 /** `export.json` in a folder of files that a person exported. It says what each file was in Drive at that time. */
 export type ExportIndex = { schemaVersion: 'intake-export/1'; capturedAt: string; files: (Omit<Observation, 'capturedAt' | 'contentDigest'> & { file: string })[] };
 /** What decides whether a file may be opened. Everything is asked again for each file, and again while it is read. */
-export type Authority = { decisions: () => RightsDecision[]; revocations: () => LedgerEntry[]; now: () => string };
+export type Authority = { decisions: () => RightsDecision[]; revocations: () => LedgerEntry[]; now: () => string; withdrawnReviews?: () => ReadonlySet<string> };
 const MAX = 128 << 20, PIECE = 1 << 20;
 
 /** The single place where bytes of an export are read. Tests count its calls. */
@@ -77,31 +77,46 @@ export function openExport(path: string, read: FileReader = readInside): OpenedE
     if (!key || !f.file || typeof f.file !== 'string' || !f.revision || !f.mimeType || !Array.isArray(f.parents) || typeof f.trashed !== 'boolean' || typeof f.isShortcut !== 'boolean') throw new IntakeError('export: an entry is incomplete');
     if (files.has(key)) throw new IntakeError('export: one source is listed twice');
     // Two sources behind one file would let the approval of one open the other. This looks at the folder, not into the file.
-    const at = lstatSync(join(dir, f.file), { throwIfNoEntry: false });
+    const relativeName = !isAbsolute(f.file) && !f.file.split(/[\\/]/).includes('..');
+    const at = relativeName ? lstatSync(join(dir, f.file), { throwIfNoEntry: false }) : undefined;
     for (const id of [`name ${normalize(f.file)}`, ...(at ? [`file ${at.dev} ${at.ino}`] : [])]) { if (taken.has(id)) throw new IntakeError('export: one file is listed for two sources'); taken.add(id); }
     // Only known fields are taken over. A digest that the index claims is not one that was measured.
     files.set(key, { file: f.file, seen: { locator: key, revision: f.revision, ...(f.modifiedTime ? { modifiedTime: f.modifiedTime } : {}), mimeType: f.mimeType, parents: [...f.parents], isShortcut: f.isShortcut, trashed: f.trashed, capturedAt: index.capturedAt } });
   }
   /** Why this file may not be opened now, or null. */
-  const barred = (a: Authority, m: { purpose: string }, e: { sourceKey: string; revision: string; contentDigest: string | null }): string | null => {
-    const ledger = a.revocations(), decisions = a.decisions(), now = a.now();
-    verifyLedger(ledger);
-    const v = (['storage', 'indexing', 'retrieval'] as const).map((use) => evaluateRights(decisions, ledger, { sourceKey: e.sourceKey, revision: e.revision, ...(e.contentDigest ? { contentDigest: e.contentDigest } : {}), use, purpose: m.purpose, now })).find((x) => !x.allowed);
-    return v ? `rights_${v.reason}` : null;
-  };
   const list = () => [...files.values()].map((f) => f.seen).sort((x, y) => byText(x.locator, y.locator));
   const pins = new Map<string, string>();
   return {
     observations: list(),
     pin(m, a) {
       verifyManifest(m);
+      pins.clear();
+      for (const f of files.values()) { const { contentDigest: _old, ...seen } = f.seen; f.seen = seen; }
+      let head = m.revocationHead;
+      const barred = (entry: ManifestEntry): string | null => {
+        const ledger = a.revocations(), now = a.now();
+        verifyLedger(ledger);
+        if (ledger.length < head.seq || (head.seq && ledger[head.seq - 1]!.digest !== head.digest)) return 'revocation_history_changed';
+        head = ledgerHead(ledger);
+        const link = linkRefusal(entry, now, a.withdrawnReviews);
+        if (link) return `rights_${link}`;
+        const decisions = a.decisions(), subject = { sourceKey: entry.sourceKey, revision: entry.revision, ...(entry.contentDigest ? { contentDigest: entry.contentDigest } : {}), purpose: m.purpose, now };
+        for (const use of ['storage', 'indexing', 'retrieval'] as const) {
+          const v = evaluateRights(decisions, ledger, { ...subject, use });
+          if (!v.allowed) return `rights_${v.reason}`;
+        }
+        return null;
+      };
       const notOpened: Record<string, number> = {};
       for (const e of m.entries) {
-        const f = files.get(e.locator), no = !f ? 'not_in_export' : f.seen.trashed || f.seen.isShortcut ? 'nothing_to_read' : f.seen.revision !== e.revision ? 'revision_changed' : barred(a, m, e);
+        const f = files.get(e.locator), no = !f ? 'not_in_export' : f.seen.trashed || f.seen.isShortcut ? 'nothing_to_read' : f.seen.revision !== e.revision ? 'revision_changed' : barred(e);
         const skip = (why: string) => { notOpened[why] = (notOpened[why] ?? 0) + 1; };
         if (no || !f) { skip(no ?? 'not_in_export'); continue; }
         try {
-          const digest = sha256(read(dir, f.file, () => { const now = barred(a, m, e); if (now) throw new IntakeError(now); }));
+          const still = () => { const now = barred(e); if (now) throw new IntakeError(now); };
+          const body = read(dir, f.file, still);
+          still();
+          const digest = sha256(body);
           f.seen = { ...f.seen, contentDigest: digest }; pins.set(e.locator, digest);
         } catch (x) { skip(x instanceof IntakeError ? x.message : 'unreadable'); }
       }

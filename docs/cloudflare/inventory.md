@@ -1,7 +1,11 @@
 # What StudioOS declares
 
-Read from `wrangler.toml` and the named folders at `cac104bc9730cf2c80942a48e9d924b1fb06a669`. The issue
-was written against `3623f3b15ad60125d276023c5792a72af5f82527`; 11 files differ, and none of them is cited in #15.
+Read `CLAUDE.md`, `AGENTS.md` and the six references on #15 at StudioOS `1e725ff4818fa9daed43213678aae84f100f3812`.
+Relative to `3623f3b15ad60125d276023c5792a72af5f82527`, the Worker entry point and agent queue handler changed.
+`wrangler.toml`, the task Workflow, the tail README and the archive observer README have identical blobs.
+The current Worker dispatches the agent queue and its dead-letter consumer. The queue handler distinguishes retry,
+throttle re-send and acknowledgement. These are product-owned behaviors in both environments.
+[Current StudioOS source](https://github.com/AxalNetwork/StudioOS/tree/1e725ff4818fa9daed43213678aae84f100f3812)
 
 **This is configuration, not proof of deployment.** The live account was not queried. For every row
 these are **unknown**: whether it is deployed as written, its region, its current size, its cost and who
@@ -33,11 +37,23 @@ has access. All rows belong to the StudioOS owner.
 | `AGENT_SCOPE`, `AGENT_SCOPE_SDK`, `AI_GOVERNOR` | Durable Objects | Agent runs and AI budget |
 | `PIPELINE_ROOM`, `ONBOARDING_CHAT`, `DECK_PRESENCE`, `DECK_GEN_ROOM`, `DECK_REMOTE` | Durable Objects | Live updates for users |
 | `MEETING_BOT_CONTAINER`, `MEETING_BOT_RUN` | Durable Objects, one in another Worker | Meeting bot |
-| `WORKSPACE_ADMISSION` | Durable Object | Preview only |
+| `WORKSPACE_ADMISSION` | Durable Object | Declared at top level and in production and preview |
 
 `AGENT_ENGINE` is `off` and `AGENT_AUTONOMY` is `manual`. Queue message retention is not declared, so the
-platform default would apply. Cloudflare documents a [maximum of 14 days](https://developers.cloudflare.com/queues/platform/limits/),
-and 4 days for a dead-letter queue without a consumer.
+platform default would apply. Cloudflare documents [up to 14 days on paid plans and a fixed 24 hours on the free plan](https://developers.cloudflare.com/queues/platform/limits/),
+and [four days for a dead-letter queue without an active consumer](https://developers.cloudflare.com/queues/configuration/dead-letter-queues/).
+
+## Environment and ownership boundary
+
+The top-level and production binding names match. Preview uses environment-specific job and agent queues and dead-letter queues.
+The same batch and retry settings are declared for the main queues. Preview omits `ASSETS`, `BACKUPS`, `CF_VERSION_METADATA`,
+`DECK_QUOTES`, `IMAGES`, `MEETING_BOT_CONTAINER`, `STREAM` and `VECTORIZE`. Preview declares four cron triggers and production
+declares seven. Both declare `AGENT_ENGINE=off`, `AGENT_AUTONOMY=manual` and `WORK_GRAPH_LEASES=off`. Binding name parity
+cannot establish shared state, routing, access or residency. Model coordination has no approved binding in either environment.
+
+The existing agent engine issue #3847 is closed and its implementation #4060 is merged. Release safety #10232 is merged.
+Isolated lifecycle and capacity #4594 and release package inventory #10277 are open. Those records do not establish deployment,
+tenant controls or production recovery for a new engineering consumer. [Agent runtime](https://github.com/AxalNetwork/StudioOS/pull/4060) · [Release safety](https://github.com/AxalNetwork/StudioOS/pull/10232) · [Preview qualification](https://github.com/AxalNetwork/StudioOS/issues/4594) · [Package inventory](https://github.com/AxalNetwork/StudioOS/issues/10277)
 
 ## Other bindings
 

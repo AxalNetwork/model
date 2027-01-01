@@ -4,7 +4,7 @@ import { digestOf } from '#shared';
 import { assertDocument, documentChunks, segmentDocument, verifyDocumentCell, type DocumentIdentity } from '../document.ts';
 import { PDF_PARSER } from '../parsers/pdf.ts';
 import { bytes, pdf, say, stream } from './pdf-maker.ts';
-import { writeZip } from './zip-writer.ts';
+import { writeXlsx, writeZip } from './zip-writer.ts';
 import { runIntake } from '../cli.ts';
 import { ingest } from '../ingest.ts';
 import { sha256 } from '../canonical.ts';
@@ -48,14 +48,59 @@ test('CSV source cells retain embedded separators, newlines and exact range/head
   assert.throws(() => read('A,B\n"unfinished', 'text/csv'), /not closed/);
 });
 
-test('no column semantics are invented from Word, sheet or PDF flattened text', () => {
+test('no column semantics are invented from a Word table without a marked header', () => {
   const word = writeZip({ 'word/document.xml': '<w:document><w:body><w:tbl><w:tr><w:tc><w:p><w:r><w:t>A | B</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>' });
   const d = segmentDocument({ body: word, mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', revision: 'r1', trashed: false }, identity);
   assert.equal(d.spans[0]!.cells.length, 0);
   assert.deepEqual(d.unavailable.map((u) => u.reason), ['cell_coordinates_unavailable']);
-  const sheet = segmentDocument({ body: { tabs: [{ name: 'Budget', rows: [['Entity', 'Value'], ['A', '20']] }] }, mimeType: 'application/vnd.google-apps.spreadsheet', revision: 'r1', trashed: false }, identity);
-  assert.equal(sheet.spans[0]!.cells.length, 0);
-  assert.equal(sheet.unavailable[0]!.reason, 'cell_coordinates_unavailable');
+});
+
+const SHEETS = 'application/vnd.google-apps.spreadsheet', XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const fields = ['Entity', 'Period', 'Unit', 'Value'];
+const wordRow = (values: string[], header = false, merge = '') => `<w:tr>${header ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${values.map((v, i) => `<w:tc>${i === 0 ? merge : ''}<w:p><w:r><w:t>${v}</w:t></w:r></w:p></w:tc>`).join('')}</w:tr>`;
+const wordTable = (body: string) => writeZip({ 'word/document.xml': `<w:document><w:body><w:tbl>${body}</w:tbl></w:body></w:document>` });
+const extract = (body: Uint8Array | object, mimeType: string) => segmentDocument({ body, mimeType, revision: 'r1', trashed: false }, identity);
+
+test('XLSX and Google Sheets bind sheet, physical row, named column, units and period even with sparse rows', () => {
+  const tabs = [{ name: 'Budget', rows: [fields, [], ['Aster 🚀 | Lab', '2027-Q1', 'USD', '0'], fields, ['Birch', '2027-Q2', 'EUR', '5']] }, { name: 'Forecast', rows: [fields, ['Birch', '2027-Q2', 'EUR', '12']] }];
+  for (const d of [extract(writeXlsx(tabs), XLSX), extract({ tabs }, SHEETS)]) {
+    assert.deepEqual(d.spans.map((s) => [s.table, s.row, s.cells[3]!.text]), [[1, 3, '0'], [1, 5, '5'], [2, 2, '12']]);
+    const s = d.spans[0]!, c = s.cells[3]!;
+    assert.deepEqual([c.locator, c.headerLocator], [{ kind: 'range', tab: 'Budget', range: 'D3:D3' }, { kind: 'range', tab: 'Budget', range: 'D1:D1' }]);
+    const reference = { documentDigest: d.digest, spanId: s.id, column: 4, quote: '0', entity: 'Aster 🚀 | Lab', period: '2027-Q1', unit: 'USD', locator: c.locator! };
+    assert.equal(verifyDocumentCell(d, reference), true);
+    assert.equal(verifyDocumentCell(d, { ...reference, locator: { kind: 'range', tab: 'Budget', range: 'D5:D5' } }), false);
+  }
+});
+
+test('document table cells retain paragraph, table, row and column when an explicit header and grid support them', () => {
+  const row = ['Aster | Labs', '2027-Q1', 'USD', '5'];
+  const word = extract(wordTable(wordRow(fields, true) + wordRow(row)), DOCX);
+  const googleRow = (values: string[], header = false) => ({ tableRowStyle: { tableHeader: header }, tableCells: values.map((value) => ({ content: [{ paragraph: { elements: [{ textRun: { content: value } }] } }] })) });
+  const google = extract({ body: { content: [{ table: { tableRows: [googleRow(fields, true), googleRow(row)] } }] } }, 'application/vnd.google-apps.document');
+  for (const doc of [word, google]) {
+    const span = doc.spans[0]!, cell = span.cells[3]!;
+    assert.equal(doc.spans.length, 1, 'column names are not observations');
+    assert.deepEqual([span.row, cell.column, cell.text, cell.entity, cell.period, cell.unit], [2, 4, '5', 'Aster | Labs', '2027-Q1', 'USD']);
+    assert.deepEqual(cell.locator, { kind: 'section', heading: '', start: 2, end: 2, rows: { from: { table: 1, row: 2 }, to: { table: 1, row: 2 } } });
+    assert.equal(doc.parents[1]!.text.slice(cell.start, cell.end), '5');
+  }
+});
+
+test('ambiguous and unreadable cells are held without substituting a cached or neighbouring value', () => {
+  const row = ['Aster', '2027-Q1', 'USD', '5'];
+  const mergedWord = wordTable(wordRow(fields, true) + wordRow(row, false, '<w:tcPr><w:gridSpan w:val="2"/></w:tcPr>'));
+  const grid = '<row r="1">' + fields.map((f, index) => `<c r="${String.fromCharCode(65 + index)}1" t="inlineStr"><is><t>${f}</t></is></c>`).join('') + '</row>';
+  const books = (cell: string, extra = '') => writeZip({ 'xl/workbook.xml': '<workbook><sheets><sheet name="Cap" r:id="r0"/></sheets></workbook>', 'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="r0" Target="worksheets/sheet.xml"/></Relationships>', 'xl/worksheets/sheet.xml': `<worksheet><sheetData>${grid}<row r="2">${cell}</row></sheetData>${extra}</worksheet>` });
+  const formula = extract(books('<c r="D2"><f>1+2</f><v>999</v></c>'), XLSX);
+  const error = extract(books('<c r="D2" t="e"><v>#DIV/0!</v></c>'), XLSX);
+  const mergedSheet = extract(books('<c r="D2"><v>55</v></c>', '<mergeCells><mergeCell ref="A2:B2"/></mergeCells>'), XLSX);
+  const duplicate = extract({ tabs: [{ name: 'Budget', rows: [['Entity', 'Value', 'value'], ['A', '5', '7']] }] }, SHEETS);
+  for (const d of [extract(mergedWord, DOCX), formula, error, mergedSheet, duplicate]) assert.deepEqual([d.spans, d.unavailable.length], [[], 1]);
+  assert.ok(formula.warnings.includes('formula_value_not_verified'));
+  assert.ok(error.warnings.includes('cell_error_not_verified'));
+  assert.doesNotMatch(JSON.stringify(formula), /999/);
+  assert.throws(() => extract(books('<c r="D3"><v>42</v></c>'), XLSX), /bad cell reference/);
 });
 
 test('uncertain, scanned and missing PDF text never becomes a document span or review text', () => {

@@ -1,13 +1,16 @@
 import { AxalError, compileSchema, type Clock } from '#shared';
-import type { LedgerEntry, RightsDecision } from '../../intake/index.ts';
+import type { ledgerHead, LedgerEntry, RightsDecision } from '../../intake/index.ts';
 import type { Reader } from '../../retrieval/index.ts';
 
 export const VENTURE_VERSION = 'axal.venture-knowledge/1' as const;
 export const VECTOR_VERSION = 'synthetic-concepts/1' as const;
 export const VECTOR_FEATURES = ['operations', 'capital', 'growth', 'advisory'] as const;
-export const KINDS = ['company', 'manager', 'fund', 'vehicle', 'programme', 'market', 'advisor', 'partner'] as const;
-export const METRICS = ['focus', 'mandate-stage', 'mandate-market', 'ticket-size', 'fund-size', 'programme-deadline'] as const;
-export const RELATIONS = ['managed-by', 'vehicle-of', 'participates-in', 'operates-in', 'advises', 'partners-with', 'affiliated-with'] as const;
+export const KINDS = ['company', 'manager', 'fund', 'vehicle', 'programme', 'market', 'advisor', 'partner',
+  'founder', 'investor', 'operating-partner', 'mandate', 'financing-event', 'milestone', 'service'] as const;
+export const METRICS = ['focus', 'mandate-stage', 'mandate-market', 'ticket-size', 'fund-size', 'programme-deadline',
+  'financing-amount', 'financing-date', 'milestone-date', 'service-category'] as const;
+export const RELATIONS = ['managed-by', 'vehicle-of', 'participates-in', 'operates-in', 'advises', 'partners-with', 'affiliated-with',
+  'founded-by', 'holds-mandate', 'raised-in', 'financed-by', 'has-milestone', 'offers-service', 'operates-for'] as const;
 export const ASSERTIONS = ['actual', 'estimate', 'plan', 'conflicted'] as const;
 export type EntityKind = typeof KINDS[number];
 export type Metric = typeof METRICS[number];
@@ -59,11 +62,22 @@ export interface MatchQuery extends Query {
 }
 export interface EvidenceQuery extends Query { entity: string; metric: Metric }
 export interface LinksQuery extends Query { entity: string; relation: Relation; direction: 'in' | 'out' }
+export interface SnapshotQuery extends Query { entity: string }
+export interface ExplainQuery extends Query { from: string; to: string; relations: readonly Relation[]; maxHops: 1 | 2; limit: number }
+export interface MandateFilter {
+  stage: { vocabulary: string; term: string } | null;
+  market: { vocabulary: string; term: string } | null;
+  /** Inclusive bounds in the stated currency's minor units. No conversion. */
+  ticket: { currency: string; atLeast: number | null; atMost: number | null } | null;
+}
+export interface DiscoveryQuery extends Query { kind: EntityKind; mandate: MandateFilter | null; limit: number }
 
 export interface VentureAuthority {
   reader: Pick<Reader, 'principal' | 'purpose' | 'scopes' | 'lanes'>;
   decisions: readonly RightsDecision[];
   ledger: readonly LedgerEntry[];
+  /** Trusted current checkpoint outside any restored seed. Require it in a host that restores snapshots. */
+  withdrawalHead?: ReturnType<typeof ledgerHead>;
 }
 export interface VentureHost {
   /** The authenticated research reader and live intake authority. The host resolves identity outside the query. */
@@ -77,11 +91,24 @@ export type ExactResult = Unavailable | { state: 'conflicted' } |
   { state: 'matched'; entity: EntityView; identities: Identity[] };
 export type Candidate = { entity: EntityView; alias: PublicAlias; score: number };
 export type MatchResult = Unavailable | { state: 'candidates' | 'ambiguous'; candidates: Candidate[] };
-type Outcome = 'recorded' | 'uncertain' | 'conflicted';
+export type Outcome = 'recorded' | 'uncertain' | 'conflicted';
 export type EvidenceResult = Unavailable | { state: 'unknown' } |
   { state: Outcome; observations: Fact[] };
 export type LinkResult = Unavailable | { state: 'unknown' } |
-  { state: Outcome; links: { from: string; to: string; relation: Relation; state: Outcome; observations: Link[] }[] };
+  { state: Outcome; links: ObservedLink[] };
+export type ObservedLink = { from: string; to: string; relation: Relation; state: Outcome; observations: Link[] };
+export type Relationship = ObservedLink & { presence: 'present' | 'absent' | 'uncertain' | 'conflicted' };
+export type SnapshotResult = Unavailable | {
+  state: 'found'; entity: EntityView; facts: { metric: Metric; state: Outcome; observations: Fact[] }[]; links: Relationship[];
+};
+export type ExplanationResult = Unavailable | {
+  state: 'found'; direct: Relationship[];
+  paths: { steps: { direction: 'in' | 'out'; link: Relationship }[] }[]; more: boolean;
+};
+export type DiscoveryResult = Unavailable | {
+  state: 'found'; matches: { entity: EntityView; mandates: { entity: EntityView; relationship: Relationship; evidence: Fact[] }[] }[];
+  more: boolean;
+};
 
 const object = (properties: Record<string, object>) => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
 const array = (items: object, maxItems: number) => ({ type: 'array', maxItems, items });
@@ -102,9 +129,12 @@ const key = object({ kind, registry: id, key: id });
 const vector = object({ version: { const: VECTOR_VERSION },
   values: { type: 'array', minItems: VECTOR_FEATURES.length, maxItems: VECTOR_FEATURES.length, items: { type: 'integer', minimum: 0, maximum: 100 } } });
 const features = { name: text, domain: nullable(domain), location: nullable(id), vector: nullable(vector) };
+const units = { type: 'integer', minimum: 0, maximum: 1e15 };
+const currency = { type: 'string', pattern: '^[A-Z]{3}$(?![\\s\\S])' };
+const term = object({ vocabulary: id, term: text });
 const value = { oneOf: [object({ kind: { const: 'term' }, vocabulary: id, term: text }),
-  object({ kind: { const: 'amount' }, minorUnits: nullable({ type: 'integer', minimum: 0, maximum: 1e15 }),
-    currency: nullable({ type: 'string', pattern: '^[A-Z]{3}$(?![\\s\\S])' }) }),
+  object({ kind: { const: 'amount' }, minorUnits: nullable(units),
+    currency: nullable(currency) }),
   object({ kind: { const: 'date' }, at: time }), object({ kind: { const: 'unknown' } })] };
 export const VENTURE_GRAPH_SCHEMA = object({
   version: { const: VENTURE_VERSION }, mode: { const: 'synthetic' },
@@ -120,8 +150,16 @@ const querySchemas = {
   match: compileSchema(object({ ...baseQuery, kind, ...features, method: { enum: ['fuzzy', 'semantic'] } })),
   evidence: compileSchema(object({ ...baseQuery, entity: id, metric: { enum: METRICS } })),
   links: compileSchema(object({ ...baseQuery, entity: id, relation: { enum: RELATIONS }, direction: { enum: ['in', 'out'] } })),
+  snapshot: compileSchema(object({ ...baseQuery, entity: id })),
+  explain: compileSchema(object({ ...baseQuery, from: id, to: id,
+    relations: { ...array({ enum: RELATIONS }, RELATIONS.length), uniqueItems: true },
+    maxHops: { enum: [1, 2] }, limit: { type: 'integer', minimum: 1, maximum: 20 } })),
+  discover: compileSchema(object({ ...baseQuery, kind, limit: { type: 'integer', minimum: 1, maximum: 30 },
+    mandate: nullable(object({ stage: nullable(term), market: nullable(term),
+      ticket: nullable(object({ currency, atLeast: nullable(units), atMost: nullable(units) })) })) })),
 };
-type Queries = { exact: ExactQuery; match: MatchQuery; evidence: EvidenceQuery; links: LinksQuery };
+type Queries = { exact: ExactQuery; match: MatchQuery; evidence: EvidenceQuery; links: LinksQuery;
+  snapshot: SnapshotQuery; explain: ExplainQuery; discover: DiscoveryQuery };
 export function queryOf<K extends keyof Queries>(kind: K, input: unknown): Queries[K] | null {
   return querySchemas[kind](input).length ? null : structuredClone(input) as Queries[K];
 }
@@ -135,10 +173,22 @@ const ends: Record<Relation, [readonly EntityKind[], readonly EntityKind[]]> = {
   advises: [['advisor'], ['company', 'fund', 'programme']],
   'partners-with': [['partner'], ['company', 'programme']],
   'affiliated-with': [['advisor', 'partner'], ['manager', 'company', 'programme']],
+  'founded-by': [['company'], ['founder']],
+  'holds-mandate': [['fund', 'vehicle', 'manager', 'investor'], ['mandate']],
+  'raised-in': [['company'], ['financing-event']],
+  'financed-by': [['financing-event'], ['investor', 'fund', 'vehicle']],
+  'has-milestone': [['company', 'programme'], ['milestone']],
+  'offers-service': [['advisor', 'partner', 'operating-partner', 'programme'], ['service']],
+  'operates-for': [['operating-partner'], ['company', 'manager', 'programme']],
 };
 const hasValue: Record<Metric, Value['kind']> = {
   focus: 'term', 'mandate-stage': 'term', 'mandate-market': 'term',
   'ticket-size': 'amount', 'fund-size': 'amount', 'programme-deadline': 'date',
+  'financing-amount': 'amount', 'financing-date': 'date', 'milestone-date': 'date', 'service-category': 'term',
+};
+
+const factSubject: Partial<Record<Metric, EntityKind>> = {
+  'financing-amount': 'financing-event', 'financing-date': 'financing-event', 'milestone-date': 'milestone', 'service-category': 'service',
 };
 
 export function validatedSeed(input: unknown): GraphSeed {
@@ -163,6 +213,7 @@ export function validatedSeed(input: unknown): GraphSeed {
       row.decision.locator.last < row.decision.locator.first) throw invalid();
   for (const row of seed.aliases) if (!entities.has(row.entity)) throw invalid();
   for (const row of seed.facts) if (!entities.has(row.entity) ||
+      (factSubject[row.metric] !== undefined && entities.get(row.entity)?.kind !== factSubject[row.metric]) ||
       (row.value.kind !== 'unknown' && row.value.kind !== hasValue[row.metric])) throw invalid();
   for (const row of seed.links) {
     const from = entities.get(row.from), to = entities.get(row.to);

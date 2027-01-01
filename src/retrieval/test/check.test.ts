@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ask, checkAnswer, judge, type Claim } from '../index.ts';
+import { filterOf } from '../ask.ts';
 import { about } from '../check.ts';
 import { build, corpus, rights, toSource, withdraw, PURPOSE, decide } from './corpus.ts';
 
@@ -65,10 +66,12 @@ test('a withdrawn source and a newer revision are told apart', async () => {
 test('two documents that disagree cause a refusal that shows both', async () => {
   const q = 'What is the reader budget limit per task?', b = build(), a = await ask(q, b.options);
   assert.equal(a.reason, 'conflicting_evidence');
-  const side = a.conflicts[0]!.a;
-  const r = await checkAnswer(q, [{ text: side.quote, citations: [side] }], b.options);
+  const { a: left, b: right } = a.conflicts[0]!;
+  const proposed = [left, right, left].map((citation) => ({ text: citation.quote, citations: [citation] }));
+  const r = await checkAnswer(q, proposed, b.options);
   assert.deepEqual([r.status, r.reason], ['refused', 'conflicting_evidence']);
-  assert.ok(r.conflicts.length > 0);
+  const pair = [left.chunkId, right.chunkId].sort().join('/');
+  assert.equal(r.conflicts.filter((c) => [c.a.chunkId, c.b.chunkId].sort().join('/') === pair).length, 1);
 });
 
 test('a document cannot answer what is running now', async () => {
@@ -139,4 +142,21 @@ test('a fact about one environment is not passed off as one about another or abo
   assert.equal(await check('How long is staging evidence retained in the harbour vault?', 'Evidence is retained for 14 days in the harbour vault'), 'quote_is_about_another_environment');
   assert.equal(await check('How long is evidence retained in the harbour vault?', 'Production evidence is retained for 14 days in the harbour vault'), 'verified');
   assert.equal(await check('How long is production evidence retained in the harbour vault?', 'Evidence is retained for 14 days in the harbour vault'), 'verified');
+});
+
+test('a current citation cannot carry a draft citation into a released claim', async () => {
+  const text = 'The relay queue retries a failed delivery 5 times.';
+  const current = { id: 'relay-current', lane: 'research' as const, title: 'Relay queue retry policy', text };
+  const draft = { ...current, id: 'relay-draft', title: 'Relay queue retry policy (draft)' };
+  const b = build(':memory:', [current, draft]);
+  try {
+    const citations = [draft, current].map((doc) => {
+      const hit = b.store.recheck(toSource(doc).chunks[0]!.id, filterOf(b.options))!;
+      return { chunkId: hit.chunkId, sourceId: hit.sourceId, lane: hit.lane, revision: hit.revision,
+        locator: hit.locator, quote: hit.text, chunkDigest: hit.digest, rightsKey: hit.rightsKey, fileDigest: hit.fileDigest };
+    });
+    const checked = await checkAnswer(Q, [{ text, citations }], b.options);
+    assert.equal(checked.status, 'verified');
+    assert.deepEqual(checked.kept[0]?.citations.map((c) => c.sourceId), [current.id]);
+  } finally { b.store.close(); }
 });

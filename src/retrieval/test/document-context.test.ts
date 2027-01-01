@@ -37,6 +37,16 @@ test('context uses existing retrieval, exact cells and zero values without cache
   } finally { w.store.close(); }
 });
 
+test('a released native spreadsheet value cites its exact cell and source revision', async () => {
+  const document = segmentDocument({ body: { tabs: [{ name: 'Budget', rows: [['Entity', 'Period', 'Unit', 'Metric', 'Value'], ['Aster', '2026-Q3', 'EUR', 'Revenue', '0']] }] }, mimeType: 'application/vnd.google-apps.spreadsheet', revision: 'r2', trashed: false }, { sourceKey: 'budget', revision: 'r2', project: 'p', effectiveState: 'final', supersedes: 'r1' });
+  const w = world([document]);
+  try {
+    const extracted = extractContextCells(await w.run(), SELECT);
+    assert.equal(extracted.status, 'matched');
+    assert.deepEqual(extracted.values.map((v) => [v.sourceKey, v.revision, v.text, v.reference.locator]), [['budget', 'r2', '0', { kind: 'range', tab: 'Budget', range: 'E2:E2' }]]);
+  } finally { w.store.close(); }
+});
+
 test('budget is on serialized complete evidence and never drops a required contradiction or negation', async () => {
   const a = doc(`${HEADER}\n| Aster | 2026-Q3 | EUR | Revenue | 900 |`, 'revision-draft', 'draft');
   const b = doc(`${HEADER}\n| Aster | 2026-Q3 | EUR | Revenue | 90 |`, 'revision-final', 'final');
