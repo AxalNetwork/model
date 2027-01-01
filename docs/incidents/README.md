@@ -43,7 +43,7 @@ The release contract is unchanged, and a test pins its digest. Use `observeResou
   One unit is not confirmed: Cloudflare's page does not state the unit of CPU time, so read `worker-cpu-us` as probably microseconds until a live read shows it.
 - **`stale`** is a gap of this contract only: the source answered with a window too old to speak of now.
 - **`shared`** means that a whole account or zone was measured, so the result is not proven to be this resource's.
-- **One engine takes both kinds.** `engine.releases()` and `engine.resources()` give them apart. A release incident and a resource incident are never merged.
+- **One engine takes both kinds.** `engine.releases()` and `engine.resources()` give them apart. Resource grants and incident identities include the environment. Two explicitly granted environments can share an alias and still have separate observations, state and notifications.
 - **One outbox and one timeline.** An incident, a notification and an outbox now have version 2, with the kind of the incident. `IncidentTimeline` is the port for steps
   such as a check or a person's decision, and `renderTimeline(incident, steps)` shows both in order.
 
@@ -93,7 +93,7 @@ The engine sees only what arrives, so a signal that is never sent looks as quiet
   Session 05's open [pull request 116](https://github.com/AxalNetwork/model/pull/116) adds `queue-backlog`, `storage-bytes` and `workflow-failures`. **Nothing sends `database-errors`**, with or without it: the connector has no counter for
   failed queries that it can read. A test fails if any other signal stops being sent.
 - `watchReport(expected, readings, clock)` gives each expected signal as `current`, `stale`, `unreadable` or `never-read`. `complete` is true only when all of them speak for now.
-- `correlateDeployments(incident, events, { complete })` names verified deployments shortly before or during the first bad window. `near` is a reason to compare, never a
+- `correlateDeployments(incident, events, { repository, complete })` names verified deployments of that repository and exact resource scope shortly before or during the first bad window. `near` is a reason to compare, never a
   cause. `none-near` needs a complete record of deployments; otherwise the answer is `unknown`.
 
 ## Rehearsal
@@ -144,3 +144,28 @@ Measured on a shared 4-core cloud machine with Node 22, on synthetic events:
 - A release that was replaced stays open until it is verified again or a new engine is started. The timeline says when
   another release was verified on the host.
 - The secret scan is a backstop. The closed fields are the real control.
+
+## Scoped recovery rehearsal (#283)
+
+```sh
+node --disable-warning=ExperimentalWarning src/incidents/rehearse-recovery.ts > recovery.json
+node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts --test src/incidents/test/recovery-rehearsal.test.ts
+```
+
+The example uses development and staging in the same synthetic account, both named `site`. The host adapter binds deployment history to the resource kind, account, alias and environment before calling the connector handover. Commit links must be from the requested repository. Contradictory readings become unknown, and a window spanning the rollback keeps its missing version attribution. The reusable connector's telemetry and remediation engines are consumed through their exported ports.
+
+`investigateResource` accepts redacted metadata and an admission callback supplied by the host. A deployment, settings change or source change is a hypothesis when timing alone links it to the incident. A scoped isolated replay can verify the exact change for its input and oracle when it reproduces the failure and restores the original result. Incomplete history, competing proofs, a contested alarm or an unavailable receipt keep the cause open. Provenance checks apply to content digests. The caller must derive its admission decision from a trusted source rather than trust a digest provided in the record.
+
+The rehearsal interrupts a mock rollback after the effect arrives and before its answer returns. A successor takes over the expired lease, reads back the result and records one terminal outcome. The stale holder's eventual completion is recorded as rejected evidence. A separate revoked grant sends zero effects. Reordering telemetry and replaying duplicate pages preserves the result. The memory outbox reconciles a lost delivery acknowledgment, and the escalation port issues role-based notices in memory.
+
+`verifyRestoration` requires the original scope, runtime state digest and version, an admissible rollback result with a fresh recheck, and a later comparable observation of the original rule. The posture verifier asks the original documented control against the same baseline. An expired exception, a weaker baseline, a different environment, stale or absent evidence, and withdrawn permission remain visible as unverified. A terminal rollback state establishes the operation result. Recovery has its own receipt. Keep both receipts through a restart.
+
+The authored fixtures included four diagnostic cases with one supported cause, three abstentions and zero false attributions. Six negative recovery controls stayed unverified. One positive recovery restored the original documented control. Its recovery time was 10 simulated minutes from the last bad window to the first comparable normal window. Twelve observations included one contested window and two unlinked mixed-version readings. Three mock effects covered upload, deployment and restoration. Staging had zero effects. There was one open notice, one recovery notice, and three escalation decisions. The JSON reports wall time and process peak RSS separately from the deterministic report.
+
+## Operator prerequisites
+
+Use the approved project, account, environment and resource identities and an independently reviewable read grant. Preserve complete time windows, deployment-to-commit links, the original baseline and original control, and current permissions. Preserve a redacted journal and notification keys before recovery. After a lost rollback answer, reconcile with the operation journal and current state before retrying. Recheck authority after lease takeover. If a grade is unverified, the incident lead owns the next read or a new explicit decision. [Connector runbook](../../packages/cloudflare-connector/docs/runbook.md)
+
+For an emergency stop, suspend the outbox and dispatch path, retain the newest delivery ledger, and preserve the original incident checkpoint and evidence. To recover the investigation, restore the checkpoint, reingest observations and reconcile the existing notification keys before planning delivery. Keep loss and backpressure counters visible. Operator-controlled live channels, production authority, and independent incident and recovery review remain prerequisites outside this rehearsal. [StudioOS notification activation tracker](https://github.com/AxalNetwork/StudioOS/issues/5668)
+
+For independent validation, a reviewer freezes the sanitized evidence manifest and expected outcomes before running the investigation. Use separately selected incidents and group duplicates, related windows and versions on the same side of the holdout. Include cases whose cause or recovery should remain unknown. Keep private labels and raw records outside Git. Record the input digests, false attributions and recoveries, abstentions, elapsed time, dropped observations and the independent review outcome.

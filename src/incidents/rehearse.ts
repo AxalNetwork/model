@@ -56,7 +56,7 @@ export function rehearse(): Rehearsal {
   outbox.drain();
   check('the same reading again is no news', [['opened'], 1], [kinds(), engine.incidents().length]);
   check('a deployment close in time is named and not blamed', ['near', [15], null], (() => {
-    const near = correlateDeployments(now(), [{ repository: REPOSITORY, releaseSha: SHA, at: minute(-5), verified: true, evidenceDigest: digestOf('d') }, { repository: REPOSITORY, releaseSha: 'b'.repeat(40), at: minute(9), verified: false, evidenceDigest: digestOf('u') }], { complete: true });
+    const near = correlateDeployments(now(), [{ subject, repository: REPOSITORY, releaseSha: SHA, at: minute(-5), verified: true, evidenceDigest: digestOf('d') }, { subject, repository: REPOSITORY, releaseSha: 'b'.repeat(40), at: minute(9), verified: false, evidenceDigest: digestOf('u') }], { repository: REPOSITORY, complete: true });
     return [near.state, near.releases.map((item) => item.minutesBefore), now().release];
   })());
   take(read('unknown', 20, 30, null, { completeness: 'partial', gap: 'access-lost' }));

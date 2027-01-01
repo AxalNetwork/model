@@ -23,13 +23,15 @@ const evidenceOf = ({ id, o }: KnownReading): ResourceEvidence => ({
 /** Why a normal reading does not end the problems so far, or null when it does. `last` is the newest problem, `until` the latest end of any. */
 function objection(pass: ResourceObservation, last: ResourceObservation, until: string): ReadingNotCounted | null {
   if (pass.receivedAt >= pass.staleAt) return 'stale-reading';
-  if (pass.ruleDigest !== last.ruleDigest) return 'other-rule';
+  if (pass.ruleDigest !== last.ruleDigest || (pass.comparison === 'limit' && pass.threshold !== last.threshold)) return 'other-rule';
   if (pass.attribution === 'shared' && last.attribution === 'direct') return 'shared-measurement';
   return pass.windowFrom >= until ? null : 'overlapping-window';
 }
 /** A doubt ends with a good reading of the same time or of a later one. */
 const settles = (pass: ResourceObservation, doubt: ResourceObservation): boolean =>
-  pass.receivedAt < pass.staleAt && (pass.windowFrom >= doubt.windowTo || (pass.windowFrom <= doubt.windowFrom && pass.windowTo >= doubt.windowTo));
+  pass.receivedAt < pass.staleAt && pass.ruleDigest === doubt.ruleDigest && (doubt.threshold === null || pass.comparison !== 'limit' || pass.threshold === doubt.threshold) &&
+  (pass.attribution === 'direct' || doubt.attribution === 'shared') &&
+  (pass.windowFrom >= doubt.windowTo || (pass.windowFrom <= doubt.windowFrom && pass.windowTo >= doubt.windowTo));
 
 /** `events` is in time order. */
 function trackOf(id: string, events: KnownReading[]): ResourceTrack | null {
