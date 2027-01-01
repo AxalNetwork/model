@@ -18,7 +18,7 @@ export { changesBetween, replayHistory, type HistoryPin, type HistoryReplay } fr
 export { STUDIOOS_DATABASES } from './schema/databases.ts';
 export { orderMigrations, replaySchema, type DatabaseRule, type Schema, type SchemaGap } from './schema/history.ts';
 export { diffSchemas, type SchemaChangeKind, type SchemaDifference } from './schema/diff.ts';
-export { checkStatement, type StatementCheck } from './schema/statement.ts';
+export { checkReadResult, checkStatement, type StatementCheck } from './schema/statement.ts';
 export { FINDING_CLASSES, SCHEMA_IMPACT, schemaImpact, type BoundaryReader, type FindingClass, type ImpactOptions, type ImpactSide, type RouteBoundary, type SchemaFinding, type SchemaImpact } from './schema/impact.ts';
 export { renderSchemaImpact } from './schema/render.ts';
 export { openSide } from './sides.ts';

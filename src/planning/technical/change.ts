@@ -176,10 +176,11 @@ function rolloutOf(impact: SchemaImpact, at: (worker: 'old' | 'new', schema: 'ol
   if (both.verdict === 'not-known' || oldNew.verdict === 'not-known') return { order: 'not-known', evidence: 'unknown', steps: [{ id: 'read', title: 'Read the SQL that the tool could not read, and try it on a copy', dependsOn: [], because: say(oldNew), proof: 'It is known what the migration does to each table, and both Workers were run on the result.' }] };
   if (!impact.changes.length) return { order: 'none-needed', evidence: weakest(both.evidence, oldNew.evidence), steps: [] };
   if (oldNew.verdict === 'breaks' && newOld.verdict === 'breaks') return {
-    order: 'in-steps', evidence: 'shown', steps: [
-      { id: 'expand', title: 'Release 1: add the new shape beside the old one, copy the rows, and write both', dependsOn: [], because: `${say(oldNew)} ${say(newOld)}`, proof: 'Both shapes hold the same rows, counted on the real database.' },
-      { id: 'switch', title: 'Release 2: read the new shape only', dependsOn: ['expand'], because: 'Until this step both Workers find what they name.', proof: 'Every host reports this release, and nothing reads the old shape.' },
-      { id: 'contract', title: 'Release 3: remove the old shape', dependsOn: ['switch'], because: 'After it no earlier Worker can be put back.', proof: 'The schema report between release 2 and 3 has no definite finding for the Worker of release 2.' },
+    order: 'in-steps', evidence: 'unknown', steps: [
+      { id: 'rehearse', title: 'Verify the intermediate schemas and rollback on a disposable copy', dependsOn: [], because: `${say(oldNew)} ${say(newOld)} The proposed intermediate releases have separate contracts.`, proof: 'Tests exercise each live Worker and its rollback target on each intermediate schema. A restore and row reconciliation are rehearsed before any destructive step.' },
+      { id: 'expand', title: 'Release 1: add the new shape beside the old one, copy the rows, and write both', dependsOn: ['rehearse'], because: 'Keep both read shapes available while the backfill and dual writes are checked.', proof: 'Backfill is replayable and both shapes reconcile by key, values and counts, including interrupted and retried writes.' },
+      { id: 'switch', title: 'Release 2: read the new shape', dependsOn: ['expand'], because: 'Keep the earlier shape available during the rollback window.', proof: 'Every host reports this release. The earlier Worker can still read current values on the expanded schema.' },
+      { id: 'contract', title: 'Release 3: remove the old shape', dependsOn: ['switch'], because: 'Removal ends the rollback window for Workers that still use the old shape.', proof: 'Every supported Worker and rollback target fits the final schema. A verified restore or forward recovery plan covers committed writes.' },
     ],
   };
   const takes = impact.changes.some((change) => TAKES.has(change.kind));

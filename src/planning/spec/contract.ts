@@ -77,11 +77,14 @@ export interface TableFact { schema: { change: string; ref: SourceRef }[]; uses:
 export interface RepositoryFacts {
   repository: string;
   commit: string;
+  graphDigest?: string;
   file(path: string): FileFact | null;
   /** Full paths of the files with this name, for a request that leaves the folder out. */
   named(name: string): string[];
   /** Where a path of an earlier commit is now, when a recorded rename says so. */
   movedTo(path: string): string | null;
+  /** Historical names supported by recorded renames to this current path. */
+  previousPaths?(path: string): string[];
   /** Whether a recorded change deleted the path. A path that never existed is not deleted. */
   wasDeleted(path: string): boolean;
   symbol(name: string): Lookup<Located>;

@@ -49,7 +49,8 @@ test('the same rename with the query changed is no definite break of the new Wor
   const report = await impact({ [PATH]: `${RENAME}\n`, [SERVICE]: STUDIO_TREE[SERVICE]!.replace('a.sponsor_user_id', 'a.sponsor_member_id AS sponsor_user_id') });
   const verdict = Object.fromEntries(report.combinations.map((item) => [`${item.worker}/${item.schema}`, item.definite]));
   assert.deepEqual([verdict['candidate/candidate'], verdict['base/candidate']! > 0, verdict['candidate/base']! > 0], [0, true, true]);
-  assert.match(report.sequence[0]!, /No order of these two steps is safe/);
+  assert.match(report.sequence[0]!, /Both mixed Worker and schema combinations break/);
+  assert.match(report.sequence[0]!, /restore on a disposable copy before scheduling a release/);
 });
 
 test('a column added beside the old one breaks nothing, and without a guard reader the report says so', async () => {

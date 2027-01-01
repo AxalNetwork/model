@@ -681,3 +681,12 @@ export function checkStatement(written: string, schema: Schema, inside: { table:
   const once = <T extends object>(list: T[]): T[] => list.filter((item) => { const key = JSON.stringify(item); if (seen.has(key)) return false; seen.add(key); return true; });
   return { ...out, partial, problems: once(problems), uses: once(out.uses), stars: [...new Set(out.stars)].sort(), tables: once(out.tables), names: once(out.names) };
 }
+
+/** Whether a single read can provide a row on the supplied declared schema. Row presence is a runtime question. */
+export function checkReadResult(written: string, schema: Schema): { state: 'query-error' | 'row-possible' | 'unknown'; check: StatementCheck } {
+  const check = checkStatement(written, schema);
+  const parts = statements(tokenize(written));
+  if (parts.length !== 1 || word(parts[0]?.[0]) !== 'SELECT' || check.partial || schema.gaps.length) return { state: 'unknown', check };
+  if (check.problems.some((problem) => problem.certainty === 'definite' && !problem.skips)) return { state: 'query-error', check };
+  return { state: check.problems.length || check.unread.length ? 'unknown' : 'row-possible', check };
+}

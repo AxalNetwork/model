@@ -20,8 +20,11 @@ const pathsOf = (item: Item): string[] => (item.kind === 'issue' ? item.source.f
 export interface Wanted { title: string; subjects: Subject[]; paths: string[]; key: string; mentions: number[]; partOf: number | null }
 export interface Search { related: RelatedItem[]; retrieval: { records: number; scored: number; limit: number; truncated: boolean } }
 
-export function search(backlog: BacklogSnapshot, wanted: Wanted, facts: Pick<RepositoryFacts, 'wasDeleted'>): Search {
+export function search(backlog: BacklogSnapshot, wanted: Wanted, facts: Pick<RepositoryFacts, 'wasDeleted' | 'movedTo' | 'previousPaths'>): Search {
   const items: Item[] = [...backlog.issues.map((source): Item => ({ kind: 'issue', source })), ...backlog.pulls.map((source): Item => ({ kind: 'pull', source }))];
+  const targetPaths = [...new Set(wanted.paths.map((path) => path.endsWith('/') ? path : facts.movedTo(path) ?? path))];
+  const aliases = new Map(targetPaths.flatMap((path) => (facts.previousPaths?.(path) ?? []).map((old) => [old, path] as const)));
+  const itemPaths = items.map((item) => [...new Set(pathsOf(item).map((path) => aliases.get(path) ?? path))]);
   // One pass builds the postings. After it, only records that share something are looked at.
   const postings = new Map<string, number[]>();
   const post = (term: string, at: number): void => { const list = postings.get(term); if (!list) postings.set(term, [at]); else if (list.at(-1) !== at) list.push(at); };
@@ -31,7 +34,7 @@ export function search(backlog: BacklogSnapshot, wanted: Wanted, facts: Pick<Rep
     titles.push(words(title));
     for (const word of titles[at]!) post(`w ${word}`, at);
     for (const subject of subjectsOf(title)) post(`s ${subject.kind} ${subject.name}`, at);
-    for (const path of pathsOf(item)) { post(`p ${path}`, at); if (path.endsWith('/')) post('folder', at); }
+    for (const path of itemPaths[at]!) { post(`p ${path}`, at); if (path.endsWith('/')) post('folder', at); }
     if (item.kind === 'issue' && item.source.facts?.plan) post(`k ${item.source.facts.plan.key}`, at);
     if (item.kind === 'issue' && item.source.facts?.partOf) post(`o ${item.source.facts.partOf}`, at);
     if (item.kind === 'pull') for (const issue of item.source.record.closes) post(`c ${issue}`, at);
@@ -46,17 +49,20 @@ export function search(backlog: BacklogSnapshot, wanted: Wanted, facts: Pick<Rep
   for (const issue of wanted.mentions) { bump(`n ${issue}`, 200); bump(`c ${issue}`, 100); }
   if (wanted.partOf !== null) bump(`o ${wanted.partOf}`, 50);
   for (const subject of wanted.subjects) bump(`s ${subject.kind} ${subject.name}`, 60);
-  for (const path of wanted.paths) bump(`p ${path}`, 60);
-  for (const at of postings.get('folder') ?? []) if (pathsOf(items[at]!).some((folder) => wanted.paths.some((path) => overlaps(folder, path)))) scores.set(at, (scores.get(at) ?? 0) + 40);
+  for (const path of targetPaths) bump(`p ${path}`, 60);
+  for (const at of postings.get('folder') ?? []) if (itemPaths[at]!.some((folder) => targetPaths.some((path) => overlaps(folder, path)))) scores.set(at, (scores.get(at) ?? 0) + 40);
   for (const word of mine) bump(`w ${word}`, total ? (30 * weight(word)) / total : 0);
   const byScore = [...scores].sort((a, b) => b[1] - a[1] || number(items[b[0]]!) - number(items[a[0]]!));
   const chosen = byScore.slice(0, CANDIDATE_LIMIT);
 
   const subjectKeys = new Set(wanted.subjects.map((subject) => `${subject.kind} ${subject.name}`));
+  const explicitRoutes = (subjects: Subject[]): string[] => subjects.filter((one) => one.kind === 'route' && one.name.includes(' ')).map((one) => one.name);
+  const requestedRoutes = explicitRoutes(wanted.subjects);
   const related: RelatedItem[] = [];
   const seen = new Set<string>();
   /** Issues that say "superseded by" and match strongly: what replaced them is then the live duplicate. */
   const followed = new Map<number, number>();
+  const replacements: { issue: number; score: number; from: number }[] = [];
   const evaluate = (at: number, score: number, note: string | null): void => {
     const item = items[at]!;
     const record = item.source.record;
@@ -69,9 +75,12 @@ export function search(backlog: BacklogSnapshot, wanted: Wanted, facts: Pick<Rep
     if (samePlan) evidence.push('carries the marker of this same request');
     if (wanted.mentions.includes(record.number)) evidence.push('the request names it');
     if (item.kind === 'pull') for (const closes of record.type === 'pull' ? record.closes : []) if (wanted.mentions.includes(closes)) evidence.push(`closes #${closes}, which the request names`);
-    const sharedPaths = [...new Set(pathsOf(item).filter((path) => wanted.paths.some((own) => overlaps(path, own))))];
+    const sharedPaths = itemPaths[at]!.filter((path) => targetPaths.some((own) => overlaps(path, own)));
     if (sharedPaths.length) evidence.push(`${item.kind === 'issue' ? 'owns' : 'changes'} ${sharedPaths.slice(0, 3).join(', ')}${sharedPaths.length > 3 ? ` and ${sharedPaths.length - 3} more` : ''}`);
-    const sharedSubjects = subjectsOf(record.title).filter((subject) => subjectKeys.has(`${subject.kind} ${subject.name}`));
+    const mentionedSubjects = subjectsOf(record.title);
+    const sharedSubjects = mentionedSubjects.filter((subject) => subjectKeys.has(`${subject.kind} ${subject.name}`));
+    const itemRoutes = explicitRoutes(mentionedSubjects);
+    const differentRoute = requestedRoutes.length > 0 && itemRoutes.length > 0 && !itemRoutes.some((route) => requestedRoutes.includes(route));
     if (sharedSubjects.length) evidence.push(`its title names ${sharedSubjects.map((subject) => subject.name).join(', ')}`);
     const shared = mine.filter((word) => titles[at]!.includes(word));
     const smaller = Math.min(mine.length, titles[at]!.length);
@@ -84,26 +93,40 @@ export function search(backlog: BacklogSnapshot, wanted: Wanted, facts: Pick<Rep
     const parent = issue?.facts?.partOf ?? null;
     const sibling = (own && theirs && own.part !== theirs.part) || (parent !== null && parent === wanted.partOf);
     const concrete = sharedPaths.length + sharedSubjects.length;
-    const strong = (alike >= 0.75 && shared.length >= 3) || (alike >= 0.5 && shared.length >= 2 && concrete > 0);
+    const strong = !differentRoute && ((alike >= 0.75 && shared.length >= 3) || (alike >= 0.5 && shared.length >= 2 && concrete > 0));
     const gone = (issue?.facts?.ownedPaths ?? []).filter((path) => !path.endsWith('/'));
     let relation: Relation = 'related';
-    if (issue?.facts?.supersededBy) { relation = 'superseded'; if (samePlan || strong || followed.has(record.number)) followed.set(issue.facts.supersededBy, record.number); }
+    if (issue?.facts?.supersededBy) {
+      relation = 'superseded';
+      if (samePlan || strong || note) {
+        followed.set(issue.facts.supersededBy, record.number);
+        replacements.push({ issue: issue.facts.supersededBy, score, from: record.number });
+      }
+    }
     else if (samePlan) relation = 'same-plan';
     else if (sibling) relation = 'sibling';
-    else if (gone.length && gone.every((path) => facts.wasDeleted(path)) && !closed) { relation = 'obsolete'; evidence.push('every file it owns has been deleted'); }
+    else if (gone.length && gone.every((path) => facts.wasDeleted(path) && !facts.movedTo(path)) && !closed) { relation = 'obsolete'; evidence.push('every file it owns has been deleted'); }
     else if (strong && issue && !closed && record.type === 'issue' && record.stateReason === 'reopened') relation = 'reopened';
     else if (strong && (item.kind === 'issue' || !closed)) relation = 'duplicate';
     if (!evidence.length) return;
     const title = refusal(record.title) ? '[title withheld]' : plain(record.title, 200);
-    related.push({ kind: item.kind, number: record.number, title, state: record.state, stateReason: record.type === 'issue' ? record.stateReason : null, relation, score: Math.round(score * 10) / 10, evidence, replacedBy: issue?.facts?.supersededBy ?? null, covers: samePlan || strong, sourceUrl: record.sourceUrl });
-    if (issue?.facts?.supersededBy) for (const next of postings.get(`n ${issue.facts.supersededBy}`) ?? []) evaluate(next, score, `replaces #${record.number}`);
+    related.push({ kind: item.kind, number: record.number, title, state: record.state, stateReason: record.type === 'issue' ? record.stateReason : null, relation, score: Math.round(score * 10) / 10, evidence, replacedBy: issue?.facts?.supersededBy ?? null, covers: samePlan || strong || note !== null, sourceUrl: record.sourceUrl });
   };
-  for (const [at, score] of chosen) evaluate(at, score, null);
+  let cursor = 0;
+  for (const [at, score] of chosen) {
+    if (seen.size >= CANDIDATE_LIMIT) break;
+    evaluate(at, score, null);
+    while (cursor < replacements.length && seen.size < CANDIDATE_LIMIT) {
+      const { issue, score, from } = replacements[cursor++]!;
+      const replacement = (postings.get(`n ${issue}`) ?? []).find((index) => items[index]!.kind === 'issue');
+      if (replacement !== undefined) evaluate(replacement, score, `replaces #${from}`);
+    }
+  }
   for (const item of related) if (item.relation === 'related' && item.kind === 'issue' && followed.has(item.number)) { item.relation = 'duplicate'; if (!item.evidence.some((text) => text.startsWith('replaces'))) item.evidence.push(`replaces #${followed.get(item.number)}`); }
   const rank: Record<Relation, number> = { 'same-plan': 0, reopened: 1, duplicate: 2, superseded: 3, obsolete: 4, sibling: 5, related: 6 };
   // Weak word matches are noise once the list is full, so relation comes before score.
   related.sort((a, b) => rank[a.relation] - rank[b.relation] || (a.state === b.state ? 0 : a.state === 'open' ? -1 : 1) || b.score - a.score || b.number - a.number);
-  return { related, retrieval: { records: items.length, scored: chosen.length, limit: CANDIDATE_LIMIT, truncated: byScore.length > CANDIDATE_LIMIT } };
+  return { related, retrieval: { records: items.length, scored: seen.size, limit: CANDIDATE_LIMIT, truncated: byScore.some(([at]) => !seen.has(`${items[at]!.kind} ${number(items[at]!)}`)) || cursor < replacements.length } };
 }
 
 /** Every open record that holds one of these paths, whatever its rank. */

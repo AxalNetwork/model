@@ -148,10 +148,20 @@ test('a renamed module keeps the plan on its first issue and moves the scope', a
     assert.equal(result.specification.capabilities[0]!.state, 'moved');
     // Somebody else's issue still owns the file by its old name.
     assert.ok(codes(run(seed({ ...DEFECT, title: 'Other words' }, [{ number: 71, title: 'Unrelated', owned: [now] }]), {}, later)).includes('path-owned'));
+    const currentRequest = { ...DEFECT, body: DEFECT.body.replace(SERVICE, now) };
+    assert.ok(codes(run(seed(currentRequest, [{ number: 72, title: 'Other work', owned: [SERVICE] }]), {}, later)).includes('path-owned'));
     assert.ok(revalidate(first, inputOf(later, seed(DEFECT))).reasons.some((item) => item.code === 'commit-moved'));
   } finally { later.close(); }
   const lost = await openWorld(tree);
   try { assert.ok(codes(run(seed(DEFECT), {}, lost)).includes('subject-gone')); } finally { lost.close(); }
+});
+
+test('similar titles for two explicit routes do not establish duplicate work', () => {
+  const result = run(seed({ ...DEFECT, title: 'Empty label for a deal GET /api/deals/:id' }, [
+    { number: 82, title: 'Empty label for a deal POST /api/deals/:id' },
+  ]));
+  assert.equal(result.related.find((one) => one.number === 82)?.relation, 'related');
+  assert.ok(!codes(result).includes('duplicate'));
 });
 
 test('archived documents and replaced decisions are reported and not used as scope', () => {
