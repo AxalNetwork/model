@@ -1,7 +1,7 @@
-import { digestOf, parseUtc, type Clock } from '../contracts.ts';
+import { AxalError, digestOf, parseUtc, type Clock } from '../contracts.ts';
 import { JURISDICTIONS, type Connector, type Environment, type ErrorCode, type Item, type JsonValue, type ResourceKind } from '../architecture/types.ts';
 import { OUTSIDE } from '../security/profile.ts';
-import { coverageRows, type KindCoverage } from './coverage.ts';
+import { coverageRows, placeOf, type KindCoverage } from './coverage.ts';
 import { scopeOf, type InventoryScope } from './scope.ts';
 
 export type NodeKind = ResourceKind | 'account' | 'dns_record';
@@ -14,7 +14,7 @@ export type EdgeType = 'binds' | 'routes_to' | 'serves' | 'consumed_by' | 'dead_
  */
 export type InventoryEdge = { from: string; to: string | null; /** Kind of the resource that `to` names, also when `to` is null. */ kind: NodeKind; type: EdgeType; label: string; source: string; state: 'resolved' | 'configured' | 'outside' };
 /** One operation that was read completely, with the audit receipt of every page. */
-export type InventorySource = { id: string; operation: string; target: string; about: string | null; observedAt: string; receipts: string[]; itemsDigest: string; /** How many items the whole list had. */ items: number; coverage: 'listed' | 'account' };
+export type InventorySource = { id: string; operation: string; target: string; about: string | null; /** Time of the first page, if recorded. */ startedAt?: string; observedAt: string; receipts: string[]; itemsDigest: string; /** How many items the whole list had. */ items: number; coverage: 'listed' | 'account' };
 export type Gap = { operation: string; target: string; about: string | null; code: ErrorCode | 'NOT_DISCOVERED' };
 /**
  * What this inventory does not cover, although nothing failed. A jurisdiction that the project may not
@@ -57,7 +57,15 @@ const order = <T>(list: T[], key: (x: T) => string): T[] => list.sort((a, b) => 
  * client, so it has no more access than the caller. What could not be read becomes a gap, never an
  * empty list.
  */
-export async function readInventory(connector: Connector, options: { targets?: readonly string[]; pageSize?: number; /** Also read what each Worker runs now. One more request for each Worker. */ deployments?: boolean; signal?: AbortSignal } = {}): Promise<Inventory> {
+export async function readInventory(connector: Connector, options: { targets?: readonly string[]; pageSize?: number; /** Also read what each Worker runs now. One more request for each Worker. */ deployments?: boolean; signal?: AbortSignal; /** Stable opaque digests supplied by the trusted host for its target-to-account bindings. */ accountBindings?: Readonly<Record<string, string>> } = {}): Promise<Inventory> {
+  const views = connector.targets().filter((t) => !options.targets || options.targets.includes(t.target));
+  const environments = new Map(views.map((v) => [v.target, v.environment]));
+  const bindings = new Map(views.flatMap(({ target }) => {
+    const binding = options.accountBindings && Object.hasOwn(options.accountBindings, target) ? options.accountBindings[target] : undefined;
+    if (binding === undefined) return [];
+    if (!/^sha256:[0-9a-f]{64}$/.test(binding)) throw new AxalError('INVENTORY_INVALID', 'an account binding must be an opaque digest');
+    return [[target, binding] as const];
+  }));
   const available = new Map(connector.discover().map((d) => [d.operation.id, d]));
   const nodes = new Map<string, InventoryNode>();
   const edges: InventoryEdge[] = [];
@@ -77,28 +85,46 @@ export async function readInventory(connector: Connector, options: { targets?: r
     const paged = options.pageSize !== undefined && found.operation.pagination.style !== 'none' ? { pageSize: Math.min(Math.max(options.pageSize, found.operation.pagination.minPerPage), found.operation.pagination.maxPerPage) } : {};
     const items: Item[] = [];
     const receipts: string[] = [];
-    const pages = new Set<string>();
+    const seenItems = new Set<string>();
+    const seenCursors = new Set<string>();
+    const seenReceipts = new Set<string>();
     let cursor: string | null = null;
+    let startedAt: string | null = null;
+    let observedAt: string | null = null;
+    let coverage: InventorySource['coverage'] | null = null;
     for (;;) {
       if (stopped) return gap(stopped);
       const answer = await connector.invoke(operation, { target, ...input, ...paged, ...(cursor === null ? {} : { cursor }) }, options.signal ? { signal: options.signal } : {});
       if (!answer.ok) { if (FINAL.has(answer.code)) stopped = answer.code; return gap(answer.code); }
       const { data } = answer;
-      // A page that comes a second time would repeat for ever, and the list has no proven end.
-      const page = digestOf(data.items);
-      if (data.items.length > 0 && pages.has(page)) return gap('RESPONSE_MALFORMED');
-      pages.add(page); items.push(...data.items); receipts.push(answer.receipt);
+      const next = data.page.nextCursor;
+      if (data.operation !== operation || data.target !== target || data.environment !== environments.get(target)) return gap('RESPONSE_SCOPE');
+      if (data.page.complete !== (next === null) || (next !== null && (!next || seenCursors.has(next))) ||
+        (next !== null && data.items.length === 0) || !answer.receipt || seenReceipts.has(answer.receipt) ||
+        (observedAt !== null && data.observedAt < observedAt) || (coverage !== null && coverage !== data.coverage)) return gap('RESPONSE_MALFORMED');
+      if (operation === 'r2.list' && data.items.some((item) => item['jurisdiction'] !== (about ?? 'default'))) return gap('RESPONSE_SCOPE');
+      // Identical or overlapping pages cannot prove which other rows were seen. Within one page, node duplicates are recorded as conflicts.
+      const keys = new Set(data.items.map((item) => text(item['id']) ?? text(item['name']) ?? digestOf(item)));
+      if ([...keys].some((key) => seenItems.has(key))) return gap('RESPONSE_MALFORMED');
+      for (const key of keys) seenItems.add(key);
+      seenReceipts.add(answer.receipt);
+      startedAt ??= data.observedAt;
+      observedAt = data.observedAt;
+      coverage = data.coverage;
+      items.push(...data.items); receipts.push(answer.receipt);
       for (const f of data.flags) flags.add(f);
-      cursor = data.page.nextCursor;
-      if (cursor === null) {
+      if (next === null) {
         const id = `${target}/${operation}${about === null ? '' : `/${about}`}`;
-        sources.push({ id, operation, target, about, observedAt: data.observedAt, receipts, itemsDigest: digestOf(items), items: items.length, coverage: data.coverage });
+        sources.push({ id, operation, target, about, startedAt, observedAt, receipts, itemsDigest: digestOf(items), items: items.length, coverage });
         return { items, source: id };
       }
+      seenCursors.add(next);
+      cursor = next;
     }
   }
   const nodeId = (target: string, kind: NodeKind, name: string, place = 'default'): string => nodeIdOf({ target, kind, name, jurisdiction: place });
-  const byProvider = new Map<string, string>();
+  const byProvider = new Map<string, string | null>();
+  const ambiguous = new Set<string>();
   const at = (target: string, kind: NodeKind, value: string, place?: string): string | null => (nodes.has(nodeId(target, kind, value, place)) ? nodeId(target, kind, value, place) : byProvider.get(`${target}/${kind}/${value}`) ?? null);
   const link = (target: string, from: string, value: JsonValue | undefined, kind: ResourceKind, type: EdgeType, label: string, source: string, place?: string): void => {
     const v = text(value);
@@ -123,13 +149,27 @@ export async function readInventory(connector: Connector, options: { targets?: r
     edges.push({ from, to: only, kind: 'r2', type: 'binds', label, source, state: v === OUTSIDE ? 'outside' : only !== null && all ? 'resolved' : 'configured' });
   };
 
-  const views = connector.targets().filter((t) => !options.targets || options.targets.includes(t.target));
   for (const { target, environment, resources, r2 = {} } of views) {
     const add = (kind: NodeKind, name: string, providerId: string | null, item: Item, source: string, place?: string): string => {
       const id = nodeId(target, kind, name, place);
-      if (nodes.has(id)) { conflicts.push({ code: 'DUPLICATE', node: id, detail: `the provider lists this ${kind} twice` }); return id; }
+      if (nodes.has(id)) {
+        ambiguous.add(source);
+        conflicts.push({ code: 'DUPLICATE', node: id, detail: `the provider lists this ${kind} twice` });
+        return id;
+      }
       const { name: _name, id: _id, modifiedOn, createdOn, ...attributes } = item;
-      if (providerId !== null && !byProvider.has(`${target}/${kind}/${providerId}`)) byProvider.set(`${target}/${kind}/${providerId}`, id);
+      if (providerId !== null) {
+        const key = `${target}/${kind}/${providerId}`;
+        if (!byProvider.has(key)) byProvider.set(key, id);
+        else {
+          const earlier = byProvider.get(key);
+          const detail = `the provider lists a ${kind} identity under multiple names`;
+          if (earlier) conflicts.push({ code: 'DUPLICATE', node: earlier, detail });
+          conflicts.push({ code: 'DUPLICATE', node: id, detail });
+          ambiguous.add(source);
+          byProvider.set(key, null);
+        }
+      }
       nodes.set(id, { id, kind, target, environment, name, providerId, changedOn: text(modifiedOn) ?? text(createdOn), attributes, source });
       return id;
     };
@@ -139,8 +179,9 @@ export async function readInventory(connector: Connector, options: { targets?: r
       if (!scope.length) continue;
       const got = await read('r2.list', target, place === 'default' ? null : place, place === 'default' ? {} : { jurisdiction: place });
       if (!got) continue;
-      listed.add(`${target}/r2/${place}`);
       for (const item of got.items) add('r2', String(item['name']), null, item, got.source, place);
+      if (ambiguous.has(got.source)) continue;
+      listed.add(`${target}/r2/${place}`);
       if (scope !== '*') for (const name of scope) if (at(target, 'r2', name, place) === null) conflicts.push({ code: 'MISSING_FROM_PROVIDER', node: nodeId(target, 'r2', name, place), detail: 'the profile names this r2, but the provider does not list it' });
     }
     for (const l of LISTS) {
@@ -149,8 +190,9 @@ export async function readInventory(connector: Connector, options: { targets?: r
       if (!scope?.length) continue;
       const got = await read(l.operation, target, null, {});
       if (!got) continue;
-      listed.add(`${target}/${l.kind}`);
       for (const item of got.items) add(l.kind, l.kind === 'account' ? target : String(item['name']), l.id ? text(item[l.id]) : null, item, got.source);
+      if (ambiguous.has(got.source)) continue;
+      listed.add(`${target}/${l.kind}`);
       if (scope !== '*') for (const name of scope) if (at(target, l.kind, name) === null) conflicts.push({ code: 'MISSING_FROM_PROVIDER', node: nodeId(target, l.kind, name), detail: `the profile names this ${l.kind}, but the provider does not list it` });
     }
     const each = (kind: ResourceKind): InventoryNode[] => [...nodes.values()].filter((n) => n.target === target && n.kind === kind);
@@ -200,10 +242,11 @@ export async function readInventory(connector: Connector, options: { targets?: r
     gaps: order(gaps, (g) => `${g.target} ${g.operation} ${g.about ?? ''}`), conflicts: order(conflicts, (c) => `${c.node} ${c.code} ${c.detail}`),
     coverageGaps: order(coverageGaps, (c) => `${c.target} ${c.code} ${c.about} ${c.detail}`),
   };
-  const times = sources.map((s) => s.observedAt).sort();
+  const first = sources.map((s) => s.startedAt ?? s.observedAt).sort()[0];
+  const last = sources.map((s) => s.observedAt).sort().at(-1);
   return {
-    schemaVersion: '1.4.0', kind: 'CloudflareInventory', project: connector.project, registryDigest: connector.registryDigest, startedAt: times[0] ?? '', finishedAt: times.at(-1) ?? '',
-    ...content, scopes: order(views.map((v) => scopeOf(v, [...available.values()].filter((d) => d.targets.includes(v.target)).map((d) => d.operation.id), options.deployments === true, sources.find((s) => s.target === v.target && s.operation === 'account.get')?.itemsDigest ?? null)), (s) => s.target), coverage: coverageRows({ views, nodes: content.nodes, sources, gaps: content.gaps, deployments: options.deployments === true }), sources: order(sources, (s) => s.id), flags: [...flags].sort(), complete: content.gaps.length === 0, contentDigest: digestOf(content),
+    schemaVersion: '1.4.0', kind: 'CloudflareInventory', project: connector.project, registryDigest: connector.registryDigest, startedAt: first ?? '', finishedAt: last ?? '',
+    ...content, scopes: order(views.map((v) => scopeOf(v, [...available.values()].filter((d) => d.targets.includes(v.target)).map((d) => d.operation.id), options.deployments === true, sources.find((s) => s.target === v.target && s.operation === 'account.get')?.itemsDigest ?? null, bindings.get(v.target))), (s) => s.target), coverage: coverageRows({ views, nodes: content.nodes, sources, gaps: content.gaps, deployments: options.deployments === true }), sources: order(sources, (s) => s.id), flags: [...flags].sort(), complete: content.gaps.length === 0, contentDigest: digestOf(content),
   };
 }
 
@@ -215,17 +258,26 @@ export type Intended = { target: string; kind: NodeKind; name: string; jurisdict
 export const nodeIdOf = ({ target, kind, name, jurisdiction = 'default' }: Intended): string => `${target}/${kind}/${kind === 'r2' && jurisdiction !== 'default' ? `${jurisdiction}:` : ''}${name}`;
 /** Compares what somebody intended, for example from a Wrangler file, with what was read. `unavailable` means unknown, not absent. */
 export function reconcile(intended: readonly Intended[], inventory: Inventory): Record<'present' | 'missing' | 'unavailable' | 'unexpected', string[]> {
-  const nodes = new Set(inventory.nodes.map((n) => n.id));
+  const nodes = new Map(inventory.nodes.map((n) => [n.id, n]));
+  const scopes = new Map(inventory.scopes.map((s) => [s.target, s]));
   const list = (target: string, kind: string, place = 'default'): string => `${target}/${kind}${kind === 'r2' ? `/${place}` : ''}`;
-  const read = new Set(inventory.sources.flatMap((s) => (s.operation === 'r2.list' ? [list(s.target, 'r2', s.about ?? undefined)] : s.about === null ? [list(s.target, LISTS.find((l) => l.operation === s.operation)?.kind ?? '')] : [])));
+  const ambiguous = new Set(inventory.conflicts.flatMap((c) => c.code === 'DUPLICATE' ? [nodes.get(c.node)?.source] : []));
+  const read = new Set(inventory.sources.filter((s) => !ambiguous.has(s.id)).flatMap((s) =>
+    s.operation === 'r2.list' ? [list(s.target, 'r2', s.about ?? undefined)] : s.about === null ? [list(s.target, LISTS.find((l) => l.operation === s.operation)?.kind ?? '')] : []));
   const wanted = new Set(intended.map(nodeIdOf));
-  const kinds = new Set(intended.map((i) => `${i.target}/${i.kind}`));
-  const absent = intended.filter((i) => !nodes.has(nodeIdOf(i)));
-  return {
-    present: [...wanted].filter((i) => nodes.has(i)).sort(),
-    missing: absent.filter((i) => read.has(list(i.target, i.kind, i.jurisdiction))).map(nodeIdOf).sort(),
-    unavailable: absent.filter((i) => !read.has(list(i.target, i.kind, i.jurisdiction))).map(nodeIdOf).sort(),
-    // Only kinds that the intention covers. Silence about a kind is not a claim that it is empty.
-    unexpected: inventory.nodes.filter((n) => kinds.has(`${n.target}/${n.kind}`) && !wanted.has(n.id)).map((n) => n.id).sort(),
-  };
+  const kinds = new Set(intended.map((i) => list(i.target, i.kind, i.jurisdiction)));
+  const out: ReturnType<typeof reconcile> = { present: [], missing: [], unavailable: [], unexpected: [] };
+  out.present = [...wanted].filter((id) => nodes.has(id)).sort();
+  for (const i of intended) {
+    const id = nodeIdOf(i);
+    if (nodes.has(id)) continue;
+    const allowed = i.kind === 'account' ? '*' : scopes.get(i.target)?.resources[i.kind === 'r2' ? `r2/${i.jurisdiction ?? 'default'}` : i.kind];
+    const canTell = read.has(list(i.target, i.kind, i.jurisdiction)) && (allowed === '*' || allowed?.includes(i.name));
+    out[canTell ? 'missing' : 'unavailable'].push(id);
+  }
+  out.missing.sort();
+  out.unavailable.sort();
+  // Silence about a kind or a jurisdiction is not a claim that it is empty.
+  out.unexpected = inventory.nodes.filter((n) => kinds.has(list(n.target, n.kind, n.kind === 'r2' ? placeOf(n) : undefined)) && !wanted.has(n.id)).map((n) => n.id).sort();
+  return out;
 }
