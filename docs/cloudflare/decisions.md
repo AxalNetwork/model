@@ -1,7 +1,8 @@
 # Service decisions
 
-**Status:** proposed, not independently reviewed. Input: StudioOS at `cac104bc9730cf2c80942a48e9d924b1fb06a669`,
-and the Cloudflare documentation on 2026-12-24.
+**Status:** local only. Independent review is pending. The [configuration audit](inventory.md) refreshes StudioOS to
+`1e725ff4818fa9daed43213678aae84f100f3812`. The linked Cloudflare limits describe provider behavior; the offline tests
+do not establish deployment, residency or price.
 
 *Adopt* means the pattern is built here and runs offline. It does not approve a cloud resource. *Defer*
 names what must be true first. *Reject* means do not use it for engineering coordination.
@@ -10,11 +11,11 @@ names what must be true first. *Reject* means do not use it for engineering coor
 | --- | --- | --- | --- | --- |
 | **Local SQLite** | Adopt | Holds the truth. Everything works without a network | `coordination.test.ts`: planning completes with every remote service off | S01 |
 | **Hono intake route** | Defer | A separate Worker with signed intake. Not a new route in the product Worker, which also serves customers | `verifyIntake` tests; `wrangler.toml` names one product Worker | StudioOS owner |
-| **D1, separate database** | Defer | Fits the evidence index. Needs a second reader first. Region is fixed at creation | [Jurisdictions](https://developers.cloudflare.com/d1/configuration/data-location/) | StudioOS owner |
+| **D1, separate database** | Defer | Fits the evidence index. Needs a second reader first. Set any required jurisdiction at creation and review Worker access separately | [Jurisdictions](https://developers.cloudflare.com/d1/configuration/data-location/) | StudioOS owner |
 | **D1 `studioos-db`** | Reject | Customer data. An engineering fault must not reach it | `wrangler.toml`, `[[d1_databases]]` | S01 |
-| **R2, separate private bucket** | Defer | Fits reduced receipts, with create-only writes and a lock rule. Not immutable alone | [README](README.md#can-r2-keep-a-receipt-immutable) | StudioOS owner |
+| **R2, separate private bucket** | Defer | Fits approved reduced receipts with create-only writes. Use a lock rule only after review of withdrawal and retention duties | [README](README.md#can-r2-keep-a-receipt-immutable) | StudioOS owner |
 | **R2 product buckets** | Reject | They hold identity documents, exports and backups | `wrangler.toml`, `[[r2_buckets]]` | S01 |
-| **Queues** | Defer | First choice for the remote copy: small, independent, repeatable messages. At-least-once and unordered, which the inbox handles | [Delivery](https://developers.cloudflare.com/queues/reference/how-queues-works/), [limits](https://developers.cloudflare.com/queues/platform/limits/) | StudioOS owner |
+| **Queues** | Defer | Buffer the remote copy only if direct intake and the local outbox miss an approved reporting target. The inbox handles repeatable, unordered delivery | [Delivery](https://developers.cloudflare.com/queues/reference/how-queues-works/), [limits](https://developers.cloudflare.com/queues/platform/limits/) | StudioOS owner |
 | **Durable Objects** | Defer | Only if writers on several machines must share a lease. One machine needs only the local lease | [Consistency](https://developers.cloudflare.com/durable-objects/concepts/what-are-durable-objects/); StudioOS `WorkGraphLease` says it grants no edit permission | StudioOS owner |
 | **Workflows** | Defer | Only for long remote jobs with several steps. None exist. State is deleted after a set period, so an old run must be reconciled, not restarted | StudioOS keeps 7 days after success and 30 after an error | StudioOS owner |
 | **Vectorize** | Defer | Embeddings stay local. Needs a rights review and an isolation test for each source. A namespace is a query filter, so a forgotten filter mixes sources | [Namespaces](https://developers.cloudflare.com/vectorize/best-practices/insert-vectors/) | S02, then StudioOS owner |
