@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
 import { test } from 'node:test';
 import { digestOf, ManualClock } from '#shared';
-import { T1 } from '#test-support/records';
+import { T0, T1, T2 } from '#test-support/records';
+import { attest, keySigner, parseDirectory, type RevocationTarget } from '../../../security/index.ts';
 import { loadProfiles } from '../../planner/index.ts';
-import { ModelRegistry, rehearseMapping, SPECIALTY_RULES, specialtyPreflight, type ModelEntry, type PreflightInput, type Qualification, type Specialty } from '../index.ts';
+import { ModelRegistry, rehearseMapping, SPECIALTY_RULES, specialtyPreflight, type ModelEntry, type PreflightInput, type Qualification, type Specialty, type VentureMappingAuthority, type VentureMappingDecision } from '../index.ts';
 import { entry, gateway, MACHINE, qualification } from './support.ts';
 
 const clock = new ManualClock(T1);
@@ -19,7 +21,22 @@ function world(over: Partial<PreflightInput> = {}, q: Partial<Qualification> | n
   };
 }
 const look = (i: PreflightInput) => specialtyPreflight(i, clock);
-const codes = (i: PreflightInput): Record<string, string> => Object.fromEntries(look(i).gates.filter((g) => !g.met).map((g) => [g.gate, g.code!]));
+const codes = (i: PreflightInput, authority?: VentureMappingAuthority): Record<string, string> => Object.fromEntries(specialtyPreflight(i, clock, authority).gates.filter((g) => !g.met).map((g) => [g.gate, g.code!]));
+
+function signedMapping() {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const owner = 'human:project-owner', keyId = 'key_syntheticowner';
+  const directory = parseDirectory({ schemaVersion: '1.0.0', kind: 'PrincipalDirectory', project: AT.project,
+    principals: [{ id: owner, active: true, controller: 'project-owner', roles: ['approve'], keys: [{ id: keyId, publicKey: publicKey.export({ format: 'jwk' }).x, notBefore: T0, notAfter: T2 }] }],
+  });
+  const decision: VentureMappingDecision = { schemaVersion: 'axal.venture-workflow-mapping/1', id: 'dec_synthetic1', project: AT.project,
+    policyRevision: 'r1', profileId: 'venture-workflow-analyst', taskType: 'research', taskClass: 'planning', issuedAt: clock.nowMs(), expiresAt: clock.nowMs() + 100,
+  };
+  const revoked = new Set<string>();
+  const sign = (value: unknown) => attest(keySigner(owner, keyId, privateKey), { purpose: 'decision', project: AT.project, digest: digestOf(value) }, clock);
+  const authority = { owner, directory, decision, attestation: sign(decision), isRevoked: (type: RevocationTarget['type'], id: string) => revoked.has(`${type}:${id}`) };
+  return { authority, sign, revoked, keyId };
+}
 
 test('today: the profile exists, and six other gates are open', () => {
   const now = look(world({ mapping: null, policy: null, sources: [], model: null, registry: new ModelRegistry() }));
@@ -32,7 +49,7 @@ test('today: the profile exists, and six other gates are open', () => {
 });
 
 test('with everything else in order, the switched off route alone stops venture work', async () => {
-  assert.deepEqual(codes(world()), { route: 'ROUTE_DISABLED' });
+  assert.deepEqual(codes(world({ taskType: 'research' }), signedMapping().authority), { route: 'ROUTE_DISABLED' });
   assert.equal(SPECIALTY_RULES[VENTURE].profile, null);
   // The report changes nothing: the gateway still refuses before a model is asked.
   const g = gateway({ models: [{ entry: entry('small'), qualify: { specialty: VENTURE } }] });
@@ -48,6 +65,8 @@ test('each gate names its own problem and hides no other', () => {
     ['no reasoner', world({ profile: { ...venture, models: ['deterministic'] } }), { profile_scope: 'PROFILE_INCOMPATIBLE' }],
     ['a profile that writes', world({ profile: writer }), { profile_scope: 'PROFILE_INCOMPATIBLE' }],
     ['write scopes alone', world({ profile: { ...venture, writeScopes: ['src'] } }), { profile_scope: 'PROFILE_INCOMPATIBLE' }],
+    ['a tool outside source and graph reads', world({ profile: { ...venture, tools: [...venture.tools, 'patch.write'] } }), { profile_scope: 'PROFILE_INCOMPATIBLE' }],
+    ['a system operator in the reader profile', world({ profile: { ...venture, role: 'operator' } }), { profile_scope: 'PROFILE_INCOMPATIBLE' }],
     ['a task that the profile lacks', world({ taskType: 'change' }), { task: 'TASK_NOT_ALLOWED' }],
     ['nobody mapped the task', world({ mapping: null }), { task: 'TASK_UNMAPPED' }],
     ['the mapping is for another task', world({ taskType: 'research' }), { task: 'TASK_UNMAPPED' }],
@@ -75,7 +94,33 @@ test('each gate names its own problem and hides no other', () => {
     ['measured in the future', world({}, { measuredAt: '2027-01-01T00:00:00.000Z' }), { qualification: 'QUALIFICATION_EXPIRED' }],
     ['not reviewed', world({}, { reviewId: null }), { qualification: 'QUALIFICATION_NOT_REVIEWED' }],
   ];
-  for (const [name, input, want] of cases) assert.deepEqual(codes(input), { ...want, route: 'ROUTE_DISABLED' }, name);
+  for (const [name, input, want] of cases) assert.deepEqual(codes(input), { task: 'TASK_UNMAPPED', ...want, route: 'ROUTE_DISABLED' }, name);
+});
+
+test('only the exact signed research mapping changes one row, and withdrawal or expiry restores the refusal', () => {
+  const input = world({ taskType: 'research', policy: null, sources: [], model: null, registry: new ModelRegistry(),
+    mapping: { profileId: venture.id, taskType: 'research', taskClass: 'planning', decisionId: 'dec_synthetic1' } });
+  const { authority, sign, revoked, keyId } = signedMapping();
+  const baseline = look(input);
+  let timeReads = 0;
+  const mapped = specialtyPreflight(input, { nowMs: () => { timeReads++; return clock.nowMs(); } }, authority);
+  assert.equal(timeReads, 1, 'every row evaluates at the same clock reading');
+  assert.equal(mapped.gates.length, 8);
+  assert.deepEqual(mapped.gates.filter((gate, index) => digestOf(gate) !== digestOf(baseline.gates[index])).map(gate => gate.gate), ['task']);
+  assert.deepEqual([mapped.open, mapped.clear, mapped.grants], [['policy', 'sources', 'model', 'qualification', 'route'], false, 'nothing']);
+  assert.equal(baseline.gates[2]?.code, 'TASK_UNMAPPED');
+  assert.equal(specialtyPreflight(input, new ManualClock(authority.decision.expiresAt), authority).gates[2]?.code, 'TASK_UNMAPPED');
+  for (const change of [{ profileId: 'coordinator' }, { taskClass: 'triage' }, { taskType: 'question' }, { project: 'other' }, { policyRevision: 'old' }]) {
+    const decision = { ...authority.decision, ...change };
+    assert.deepEqual(specialtyPreflight(input, clock, { ...authority, decision, attestation: sign(decision) }), baseline);
+  }
+  assert.deepEqual(specialtyPreflight(input, clock, { ...authority, decision: { ...authority.decision, expiresAt: authority.decision.expiresAt + 1 } }), baseline);
+  assert.deepEqual(specialtyPreflight(input, clock, { ...authority, owner: 'human:other' }), baseline);
+  for (const item of [`decision:${authority.decision.id}`, `key:${keyId}`, `project:${AT.project}`, `principal:${authority.owner}`]) {
+    revoked.add(item);
+    assert.deepEqual(specialtyPreflight(input, clock, authority), baseline);
+    revoked.delete(item);
+  }
 });
 
 test('work with a route can be clear, which still grants nothing, and a hosted model never is', () => {

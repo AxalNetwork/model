@@ -55,12 +55,14 @@ Code never picks one. The route is switched off on purpose.
 
 S01 and S06 suggest `research` to the project owner. `rehearseMapping(input, 'research', clock)` shows what would remain: policy, sources, model,
 qualification and route. It is for scripted models only, and it refuses a registry with a real one. The real report stands beside it
-unchanged, `clear` is always false, and no mapping comes back that somebody could take for a decision. A mapping without the id of a decision
-(`dec_...`) counts as none.
+unchanged and `clear` is always false. A raw mapping or decision ID leaves `TASK_UNMAPPED` in place.
+
+A trusted engineering caller can pass a separate owner authority to `specialtyPreflight(input, clock, authority)`.
+The diagnostic checks an exact `axal.venture-workflow-mapping/1` record signed by the configured human owner. It binds the project, policy revision, profile, `research` task, `planning` class and validity window. Missing, forged, expired, wrong-scope or withdrawn decisions leave the task unmapped. A valid fixture improves only the `task` row. [Fixed-clock signed example](../../src/inference/test/preflight.test.ts)
 
 ### Switching it on later
 
-Not part of any current change, and not before somebody independent accepted a sealed set and a result on it.
+Live activation requires an independent reviewer to accept a sealed evaluation result for the exact proposed model and workload.
 
 1. A reviewed decision names the planner task that stands for `planning`, for this profile.
 2. A reviewed change sets `venture_workflow` in `SPECIALTY_RULES` to `venture-workflow-analyst`. The tests in
