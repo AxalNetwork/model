@@ -71,7 +71,7 @@ test('only an immutable throwing guard bounds a computed request segment', async
       "const actions = new Set(['start', 'stop']);",
       "const changed = new Set(['start', 'stop']); changed.add('restart');",
       ...[['frozen', 'phases.includes'], ['closedSet', 'actions.has'], ['mutatedSet', 'changed.has']].map(([name, check]) =>
-        `export function ${name}(id, action) { if (!${check}(action)) throw Error(); return fetch(\`/records/\${id}/\${action}\`, { method: 'POST' }); }`),
+        `export function ${name}(id, action) { if (!${check}(action)) throw Error(\`Unknown action: \${action}\`); return fetch(\`/records/\${id}/\${action}\`, { method: 'POST' }); }`),
       "export function changedArg(id, action) { if (!phases.includes(action)) throw Error(); return fetch(`/records/${action = id}/${action}`, { method: 'POST' }); }",
     ].join('\n'),
   }, { conventions });
@@ -91,11 +91,15 @@ test('request options respect JavaScript overwrite order', async () => {
       "export const computed = (key) => fetch('/record', { method: 'GET', [key]: 'POST' });",
       "export const overwritten = (opts) => fetch('/record', { ...opts, method: 'GET', ['method']: 'POST' });",
       "export const noMethod = (heads) => fetch('/record', { method: 'GET', ...(heads ? { headers: heads } : {}) });",
+      "const extraHeaders = (heads) => heads ? { headers: heads } : {};",
+      "const extraOptions = (opts) => opts ? { headers: opts } : { method: 'GET' };",
+      "export const fromHelper = (heads) => fetch('/record', { method: 'POST', ...extraHeaders(heads) });",
+      "export const maybeOverride = (opts) => fetch('/record', { method: 'POST', ...extraOptions(opts) });",
     ].join('\n'),
   }, { conventions });
   assert.deepEqual(options.route('GET', '/record').results[0]!.callers.map((edge) => edge.from), ['web/record.js#noMethod']);
-  assert.deepEqual(options.route('POST', '/record').results[0]!.callers.map((edge) => edge.from), ['web/record.js#overwritten']);
-  assert.equal(options.unresolved('requests').length, 2);
+  assert.deepEqual(options.route('POST', '/record').results[0]!.callers.map((edge) => edge.from), ['web/record.js#overwritten', 'web/record.js#fromHelper']);
+  assert.equal(options.unresolved('requests').length, 3);
 });
 
 test('immutable namespace aliases retain route mounts and handler targets across modules', async () => {

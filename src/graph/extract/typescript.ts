@@ -696,7 +696,8 @@ export function extractTypeScript(text: string, language: string, listener: List
     if (!arg || !ts.isIdentifier(arg)) return null;
     const parameter = checker.getSymbolAtLocation(arg)?.declarations?.[0];
     if (!parameter || !ts.isParameter(parameter) || bound.has(parameter)) return null;
-    const uses = sitesOf(arg).filter((use) => use !== parameter.name && use !== arg);
+    const uses = sitesOf(arg).filter((use) => use !== parameter.name && use !== arg &&
+      !(use.getStart(source) >= stops.getStart(source) && use.getEnd() <= stops.getEnd()));
     if (!uses.length || !uses.every((use) => ts.isTemplateSpan(use.parent) && use.parent.parent === argument && use.parent.expression === use)) return null;
     let list = unwrap(check.expression.expression);
     const method = check.expression.name.text;
@@ -775,13 +776,6 @@ export function extractTypeScript(text: string, language: string, listener: List
     if (expression) look(expression);
     return found;
   }
-  /** True when every value an expression can have is an object literal that sets no method. */
-  function withoutMethod(expression: ts.Expression): boolean {
-    const value = unwrap(expression)!;
-    if (ts.isConditionalExpression(value)) return withoutMethod(value.whenTrue) && withoutMethod(value.whenFalse);
-    if (ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return withoutMethod(value.right);
-    return ts.isObjectLiteralExpression(value) && value.properties.every((item) => (ts.isSpreadAssignment(item) ? withoutMethod(item.expression) : item.name !== undefined && !ts.isComputedPropertyName(item.name) && nameOf(item.name) !== 'method'));
-  }
   /** Where a request helper takes its method from. The caller's body is not its options, so an unclear case stays unknown. */
   function wrapperMethod(options: ts.Expression | undefined, symbol: number): WrapperMethod {
     let value = unwrap(options);
@@ -797,7 +791,7 @@ export function extractTypeScript(text: string, language: string, listener: List
     for (const property of value.properties) {
       if (ts.isSpreadAssignment(property)) {
         // `...(headers ? { headers } : {})` cannot change the method.
-        if (withoutMethod(property.expression)) continue;
+        if (methodOverride(property.expression) === undefined) continue;
         const own: ReturnType<typeof parameterIn> = from === 'GET' ? parameterIn(property.expression, symbol) : null;
         from = own ? { options: own.index } : null;
         continue;
@@ -847,6 +841,16 @@ export function extractTypeScript(text: string, language: string, listener: List
     }
     if (ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
       return methodOverride(value.right, depth + 1) === undefined ? undefined : null;
+    }
+    if (ts.isCallExpression(value) && ts.isIdentifier(value.expression)) {
+      // Some option helpers only add headers. Read the actual return shape from a local const.
+      const declaration = checker.getSymbolAtLocation(value.expression)?.declarations?.[0];
+      if (!declaration || !ts.isVariableDeclaration(declaration) || !(ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const)) return null;
+      const helper = unwrap(declaration.initializer);
+      if (!helper || !ts.isArrowFunction(helper)) return null;
+      const body = helper.body;
+      const returns = ts.isBlock(body) ? body.statements.length === 1 && ts.isReturnStatement(body.statements[0]!) ? body.statements[0].expression : undefined : body;
+      return returns && methodOverride(returns, depth + 1) === undefined ? undefined : null;
     }
     if (!ts.isObjectLiteralExpression(value)) return null;
     let method: string | null | undefined;
