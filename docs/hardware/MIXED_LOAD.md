@@ -268,3 +268,17 @@ node bench/models/mixed-run.ts --host m5-pro-64 --seed s1 --callers 4 --build ye
 | 8 | yes | immediate | 1331 of 2188 | 899.1 | 190/490 | 798/1008 | 225/245 | 9/49 | 109/396 | 3.0 s | 43 of 96 GB | 8 | $0.053 |
 | 8 | yes | queue | 1489 of 2188 | 1005.8 | 158/490 | 725/1008 | 225/245 | 4/49 | 377/396 | 15.1 s | 43 of 96 GB | 21 | $0.110 |
 | 8 | yes | reserve | 1662 of 2188 | 1122.7 | 189/490 | 947/1008 | 225/245 | 11/49 | 290/396 | 13.9 s | 43 of 96 GB | 9 | $0.063 |
+
+## Paired research and capacity experiment
+
+Use the frozen `stress-226` seed with four callers and a build. Add `--research` for long-context background questions and `--evidence 50` for simulated evidence reads. `--index-batch 1` makes every index job cover eight documents processed singly inside the scripted backend. Use `--index-batch 8` to group those same documents in one wave. Each avoided wave saves 120 simulated milliseconds. Change one option at a time to compare the same `traceDigest`.
+
+```bash
+node bench/models/mixed-run.ts --host m5-pro-64 --seed stress-226 --minutes 60 --callers 4 --build yes --shape stress --research --evidence 50 --index-batch 1 --json
+```
+
+Run the same command with `--index-batch 8`, `--residency pinned-coder`, or `--context 4096` independently. Pinning the coder keeps its memory charged throughout the trace. The smaller context exercises admission of the research prompts. Repeat with `--host small-32` or `--host large-128` to vary the projected model budget. Use `--seed s1 --minutes 60 --callers 1,2,4,8` with no other workload options to reproduce the original trace and both build states.
+
+Each arrival ends in a result, refusal, cancellation or failure. Useful throughput divides correct, on-time outcomes by the larger of the trace window and the time of the last outcome. Unused timeout callbacks do not extend that interval. Deadline misses include work declined because its remaining deadline was too short. The table uses first visible text rather than the adapter timestamp. The JSON reports both with sample counts, and also gives end-to-end p50 and p95, charged peak memory, cancellation delay and cost across all attempts. Host energy is unavailable. The estimated energy field uses simulated per-call time and rated power.
+
+The original four-caller build result is reproducible with seed `s1`. Immediate admission delivered 142 on-time interactive answers, the plain queue delivered eight, and the reserve delivered 158. The reserve remains an experiment pending independent timing and quality evidence. The batch timings, context slack, hardware prices and power are fixture inputs.
