@@ -135,7 +135,7 @@ export class Supervisor {
     const result = await this.#o.engine.run(plan.id);
     if (result.state === 'running' || result.state === 'unknown') return this.get(episode);
     // The clock for new evidence starts when the change has ended, not when it began. One that was taken back or got stuck is a change as well.
-    if (result.state !== 'refused') this.#o.db.run('UPDATE cf_episodes SET executed_at = ? WHERE episode = ?', [nowUtc(this.#o.clock), episode]);
+    if (result.state !== 'refused' && result.finishedAt !== null) this.#o.db.run('UPDATE cf_episodes SET executed_at = ? WHERE episode = ?', [result.finishedAt, episode]);
     if (result.state !== 'succeeded') return this.#move(episode, 'blocked', result.reason ?? result.state, result.state === 'recovered' ? 'recovered' : 'blocked');
     return this.#move(episode, 'verifying', null, 'executed', `${plan.change.kind}:complete`);
   }
@@ -166,13 +166,17 @@ export class Supervisor {
     const alarms = now.incident.alarms.map((a) => { const to = bad.get(alarmKey(a)) ?? null; return to === null ? a : { ...a, until: to }; });
     this.#o.db.run('UPDATE cf_episodes SET incident = ? WHERE episode = ?', [JSON.stringify({ ...now.incident, alarms }), now.episode]);
   }
-  /** Whether something was changed for this incident. A plan that was refused before its first step changed nothing. */
-  #changed(now: Episode): boolean { return now.executedAt !== null && now.plan !== null && this.#o.engine.result(now.plan.id).state !== 'refused'; }
   /** What `verify` would find, and what is still missing. It changes nothing. */
   recovery(episode: string, verdicts: readonly Verdict[], releases: Readonly<Record<string, ReleaseHistory>> = {}): Recovery {
     const now = this.get(episode); const key = resourceKey(now.incident);
     const started = this.#o.db.get("SELECT min(json_extract(entry, '$.at')) AS at FROM cf_timeline WHERE json_extract(entry, '$.incident') = ? AND json_extract(entry, '$.type') = 'executed'", [episode])?.['at'];
-    return recoveryOf(now.incident, verdicts, { clock: this.#o.clock, history: Object.hasOwn(releases, key) ? releases[key] : undefined, change: now.executedAt === null || !this.#changed(now) ? null : { startedAt: typeof started === 'string' ? started : now.executedAt, completedAt: now.executedAt } });
+    const operation = now.plan && now.executedAt !== null ? this.#o.engine.result(now.plan.id) : null;
+    const changed = now.executedAt !== null && operation !== null && operation.state !== 'refused';
+    const recovery = recoveryOf(now.incident, verdicts, { clock: this.#o.clock, history: Object.hasOwn(releases, key) ? releases[key] : undefined, change: changed ? { startedAt: typeof started === 'string' ? started : now.executedAt!, completedAt: now.executedAt! } : null });
+    if (operation && ['running', 'unknown', 'needs_person'].includes(operation.state)) {
+      return { ...recovery, state: recovery.state === 'not_recovered' ? 'not_recovered' : 'unproven', reasons: [...recovery.reasons, `operation: ${operation.state.toUpperCase()}`].sort() };
+    }
+    return recovery;
   }
 
   /** Stops every change at once. It needs no approval and works twice. Watching goes on. */

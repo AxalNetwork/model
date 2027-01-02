@@ -3,7 +3,7 @@
  * matters: each input gives one report, or one sorted list of what is wrong with it.
  */
 import { createPublicKey, sign, verify, type KeyObject } from 'node:crypto';
-import { compileSchema, digestOf, isUtc, parseUtc } from '../contracts.ts';
+import { compileSchema, digestOf, isUtc, parseUtc, systemClock } from '../contracts.ts';
 import { createHostRegistry, createRegistry } from '../architecture/define.ts';
 import { hostOperations } from '../architecture/host-operations.ts';
 import { coreOperations } from '../architecture/operations.ts';
@@ -30,7 +30,7 @@ export type SignedRecord<R extends QualificationRecord = QualificationRecord> = 
 export type Ledger = { schemaVersion: '3.0.0'; asOf: string | null; records: SignedRecord[] };
 type Role = 'owner' | 'operator' | 'validator';
 /** Kept by the host and changed only in a reviewed commit. A record cannot say who its signer is or what they may do. */
-export type Trust = { schemaVersion: '1.0.0'; references: string; maxAgeDays: number; keys: { keyId: string; holder: string; role: Role; publicKey: string; validFrom: string; validUntil: string; revoked: boolean }[] };
+export type Trust = { schemaVersion: '1.0.0'; references: string; maxAgeDays: number; /** Reviewed release and complete ledger snapshot. Absent until a live programme is authorized. */ live?: { connectorCommit: string; ledgerDigest: string }; keys: { keyId: string; holder: string; role: Role; publicKey: string; validFrom: string; validUntil: string; revoked: boolean }[] };
 /** Records of tests are signed for `fixture`, so they do not open where `live` is read. */
 export type Mode = 'live' | 'fixture';
 export type State = 'qualified' | 'failed' | 'rejected' | 'withdrawn' | 'conflict' | 'expired' | 'unvalidated' | 'outdated' | 'none';
@@ -65,7 +65,7 @@ const HOUR = 3_600_000;
 const MAX_APPROVAL_MS = 24 * HOUR;
 const text = (pattern: string) => ({ type: 'string', pattern, maxLength: 200 });
 const DIGEST = text('^sha256:[0-9a-f]{64}$'), NAME = text('^[a-z][a-z0-9-]{1,39}$'), UTC = text('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]{8,12}Z$'), OPERATION = text('^[a-z][a-z0-9_.]{2,79}$'), REFERENCE = text('^https://[A-Za-z0-9._/#-]+$');
-const object = (properties: Record<string, object>) => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
+const object = (properties: Record<string, object>, optional: readonly string[] = []) => ({ type: 'object', additionalProperties: false, required: Object.keys(properties).filter((key) => !optional.includes(key)), properties });
 const base = { signedBy: NAME, at: UTC };
 const SHAPES: Readonly<Record<QualificationRecord['kind'], ReturnType<typeof compileSchema>>> = {
   approval: compileSchema(object({ ...base, kind: { const: 'approval' }, operations: { type: 'array', minItems: 1, maxItems: 100, items: object({ operation: OPERATION, operationDigest: DIGEST }) }, scopeDigest: DIGEST, operator: NAME, notBefore: UTC, notAfter: UTC, maxRequests: { type: 'integer', minimum: 1, maximum: 10_000 }, reference: REFERENCE })),
@@ -80,9 +80,12 @@ const LEDGER = compileSchema(object({ schemaVersion: { const: '3.0.0' }, asOf: {
 const TRUST = compileSchema(object({
   schemaVersion: { const: '1.0.0' }, references: text('^https://github\\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/$'), maxAgeDays: { type: 'integer', minimum: 1, maximum: 366 },
   keys: { type: 'array', maxItems: 100, items: object({ keyId: NAME, holder: NAME, role: { enum: ['owner', 'operator', 'validator'] }, publicKey: text('^[A-Za-z0-9_-]{40,100}$'), validFrom: UTC, validUntil: UTC, revoked: { type: 'boolean' } }) },
-}));
+  live: object({ connectorCommit: text('^[0-9a-f]{40}$'), ledgerDigest: DIGEST }),
+}, ['live']));
 
 const signedBytes = (record: QualificationRecord, mode: Mode): Buffer => Buffer.from(`vc.axal/cloudflare-qualification/3/${mode}\n${digestOf(record)}`);
+/** Digest pinned by a reviewed trust update. Record order and exact replay do not change the snapshot. */
+export const ledgerDigest = (ledger: Ledger): string => digestOf({ schemaVersion: ledger.schemaVersion, asOf: ledger.asOf, records: [...new Set(ledger.records.map((r) => digestOf(r)))].sort() });
 export const recordDigest = (record: QualificationRecord): string => digestOf(record);
 export const signRecord = <R extends QualificationRecord>(record: R, key: KeyObject, mode: Mode): SignedRecord<R> => ({ record, signature: sign(null, signedBytes(record, mode), key).toString('base64url') });
 export const publicKeyText = (key: KeyObject): string => createPublicKey(key).export({ type: 'spki', format: 'der' }).toString('base64url');
@@ -102,7 +105,7 @@ function readTrust(value: unknown): { trust: Trust; keys: Map<string, Key> } {
     const what = `trust key ${k.keyId}`;
     let key: KeyObject | null = null;
     try { key = createPublicKey({ key: Buffer.from(k.publicKey, 'base64url'), type: 'spki', format: 'der' }); } catch { /* Reported below. */ }
-    if (key?.asymmetricKeyType !== 'ed25519' || !isUtc(k.validFrom) || !isUtc(k.validUntil) || parseUtc(k.validFrom) >= parseUtc(k.validUntil)) { issues.push(`TRUST_INVALID: ${what}`); continue; }
+    if (key?.asymmetricKeyType !== 'ed25519' || key.export({ type: 'spki', format: 'der' }).toString('base64url') !== k.publicKey || !isUtc(k.validFrom) || !isUtc(k.validUntil) || parseUtc(k.validFrom) >= parseUtc(k.validUntil)) { issues.push(`TRUST_INVALID: ${what}`); continue; }
     if (keys.has(k.keyId)) issues.push(`TRUST_AMBIGUOUS: ${what} is named twice`);
     // Two names for one key would let one person check their own work.
     if ((holders.get(k.publicKey) ?? k.holder) !== k.holder) issues.push('TRUST_AMBIGUOUS: one key belongs to two holders');
@@ -128,16 +131,18 @@ export function project(ledger: unknown, trustFile: unknown, options: { mode: Mo
   const { asOf, records } = ledger as Ledger, issues: string[] = [];
   if (asOf === null ? records.length > 0 : !isUtc(asOf)) throw new QualificationError(['LEDGER_INVALID: asOf has to be a time as soon as there are records']);
   const end = asOf === null ? 0 : parseUtc(asOf);
-  if (options.nowMs !== undefined && end > options.nowMs) throw new QualificationError(['LEDGER_INVALID: asOf is in the future']);
+  const nowMs = options.nowMs ?? (options.mode === 'live' ? systemClock.nowMs() : end);
+  if (!Number.isFinite(nowMs)) throw new QualificationError(['LEDGER_INVALID: the projection time is invalid']);
   // GitHub pages of the repository only: an issue or pull request, and one comment in it.
   const publicReference = (r: string): boolean => r.startsWith(trust.references) && /^(?:issues|pull)\/[1-9][0-9]{0,8}(?:#issuecomment-[1-9][0-9]{0,18})?$/.test(r.slice(trust.references.length));
 
   const byKind = { approval: new Map<string, Known<ApprovalRecord>>(), receipt: new Map<string, Known<ReceiptRecord>>(), validation: new Map<string, Known<ValidationRecord>>(), withdrawal: new Map<string, Known<WithdrawalRecord>>() };
   for (const { record, signature } of records) {
-    const { kind } = record, id = digestOf(record);
+    const { kind } = record;
+    if (SHAPES[kind](record).length || !isUtc(record.at)) { issues.push(`RECORD_INVALID: ${kind}`); continue; }
+    const id = digestOf(record);
     // Only the kind and a digest are named. A malformed record may contain anything.
     const bad = (code: string): void => { issues.push(`${code}: ${kind} ${id}`); };
-    if (SHAPES[kind](record).length || !isUtc(record.at)) { bad('RECORD_INVALID'); continue; }
     const key = keys.get(record.signedBy), at = parseUtc(record.at);
     if (!key) { bad('SIGNER_UNKNOWN'); continue; }
     if (!verify(null, signedBytes(record, options.mode), key.key, Buffer.from(signature, 'base64url'))) { bad('SIGNATURE_INVALID'); continue; }
@@ -170,7 +175,7 @@ export function project(ledger: unknown, trustFile: unknown, options: { mode: Mo
     evidence.add(r.evidenceDigest);
     if (!approval) { bad('APPROVAL_MISSING'); continue; }
     if (approval.operator !== key.holder || approval.scopeDigest !== r.scopeDigest || !approval.operations.some((o) => o.operation === r.operation && o.operationDigest === r.operationDigest)) bad('APPROVAL_SCOPE');
-    if (at < parseUtc(approval.notBefore) || at >= parseUtc(approval.notAfter)) bad('APPROVAL_TIME');
+    if (isUtc(approval.notBefore) && isUtc(approval.notAfter) && (at < parseUtc(approval.notBefore) || at >= parseUtc(approval.notAfter))) bad('APPROVAL_TIME');
     used.set(r.approval, (used.get(r.approval) ?? 0) + r.requests);
   }
   for (const [id, n] of used) if (n > (byKind.approval.get(id)?.record.maxRequests ?? 0)) issues.push(`APPROVAL_REQUESTS: approval ${id}`);
@@ -180,27 +185,44 @@ export function project(ledger: unknown, trustFile: unknown, options: { mode: Mo
     if (!receipt) { bad('RECEIPT_MISSING'); continue; }
     if (at < receipt.at) bad('BEFORE_RECEIPT');
     if (v.kind !== 'validation') continue;
-    if (key.holder === receipt.key.holder) bad('NOT_INDEPENDENT');
+    if (key.holder === receipt.key.holder || key.holder === byKind.approval.get(receipt.record.approval)?.key.holder) bad('NOT_INDEPENDENT');
     if (v.evidenceDigest !== receipt.record.evidenceDigest) bad('EVIDENCE_DIFFERS');
   }
   // Which of two receipts with the same evidence comes second depends on the order, so none is named.
   if (issues.length) throw new QualificationError(issues.map((i) => (i.startsWith('EVIDENCE_REUSED') ? 'EVIDENCE_REUSED: two receipts name the same evidence' : i)));
 
+  if (end > nowMs) throw new QualificationError(['LEDGER_INVALID: asOf is in the future']);
+  const pin = options.mode === 'live' ? trust.live : undefined;
+  if (options.mode === 'live' && (pin || records.length > 0)) {
+    if (!pin) throw new QualificationError(['LIVE_SNAPSHOT_UNAPPROVED: no reviewed ledger and connector revision are pinned']);
+    if (pin.ledgerDigest !== ledgerDigest(ledger as Ledger)) throw new QualificationError(['LIVE_SNAPSHOT_CHANGED: the complete ledger does not match the reviewed pin']);
+  }
+  const maxAgeMs = trust.maxAgeDays * 24 * HOUR;
+  const fresh = (at: number): boolean => nowMs - at <= maxAgeMs;
   const receipts = [...byKind.receipt.values()];
+  const checksByReceipt = new Map<string, { rejected: boolean; approved: boolean }>();
+  for (const { record, key } of byKind.validation.values()) {
+    const state = checksByReceipt.get(record.receipt) ?? { rejected: false, approved: false };
+    state.rejected ||= record.verdict === 'rejected';
+    state.approved ||= record.verdict === 'accepted' && !key.revoked;
+    checksByReceipt.set(record.receipt, state);
+  }
+  const withdrawn = new Set([...byKind.withdrawal.values()].map(({ record }) => record.receipt));
   type Seen = { r: Known<ReceiptRecord>; is: 'passed' | 'open' | 'failed' | 'rejected' | 'withdrawn' };
   /** What one receipt says now. Nothing that is added later can turn a bad one into a good one. */
   const judge = (r: Known<ReceiptRecord>): Seen['is'] => {
-    const checks = [...byKind.validation.values()].filter((v) => v.record.receipt === r.id);
+    const checks = checksByReceipt.get(r.id);
     if (r.record.outcome === 'failed') return 'failed';
-    if ([...byKind.withdrawal.values()].some((w) => w.record.receipt === r.id) || r.key.revoked || byKind.approval.get(r.record.approval)?.key.revoked) return 'withdrawn';
-    if (checks.some((v) => v.record.verdict === 'rejected')) return 'rejected';
-    return checks.some((v) => !v.key.revoked) ? 'passed' : 'open';
+    if (withdrawn.has(r.id) || r.key.revoked || byKind.approval.get(r.record.approval)?.key.revoked) return 'withdrawn';
+    if (checks?.rejected) return 'rejected';
+    return checks?.approved ? 'passed' : 'open';
   };
+  const matches = (r: ReceiptRecord, c: CatalogueEntry): boolean => r.operationDigest === c.operationDigest && r.toolPin === c.toolPin && r.interfaceVersion === INTERFACE_VERSION && (!pin || r.connectorCommit === pin.connectorCommit);
   type Verdict = { state: State; seen: Known<ReceiptRecord> | null };
   /** One operation through one caller. A pass counts only when it is newer than everything that speaks against it. */
   const reduce = (all: Known<ReceiptRecord>[], c: CatalogueEntry): Verdict => {
     const latest = (list: Seen[]): Seen | undefined => list.reduce<Seen | undefined>((a, b) => (!a || b.r.at > a.r.at || (b.r.at === a.r.at && b.r.id < a.r.id) ? b : a), undefined);
-    const now = all.filter(({ record: r }) => r.operationDigest === c.operationDigest && r.toolPin === c.toolPin && r.interfaceVersion === INTERFACE_VERSION).map((r): Seen => ({ r, is: judge(r) }));
+    const now = all.filter(({ record }) => matches(record, c)).map((r): Seen => ({ r, is: judge(r) }));
     if (!now.length) { const old = latest(all.map((r) => ({ r, is: 'open' }))); return { state: old ? 'outdated' : 'none', seen: old?.r ?? null }; }
     const pass = latest(now.filter((s) => s.is === 'passed')), against = latest(now.filter((s) => s.is !== 'passed' && s.is !== 'open'));
     if (against && (!pass || pass.r.at <= against.r.at)) {
@@ -208,16 +230,17 @@ export function project(ledger: unknown, trustFile: unknown, options: { mode: Mo
       const state = new Set(same.map((s) => s.is)).size > 1 ? 'conflict' : against.is as State;
       return { state, seen: against.r };
     }
-    if (!pass) return { state: 'unvalidated', seen: latest(now)?.r ?? null };
-    return { state: end - pass.r.at > trust.maxAgeDays * 24 * HOUR ? 'expired' : 'qualified', seen: pass.r };
+    const open = latest(now.filter((s) => s.is === 'open'));
+    if (!pass || (open && open.r.at >= pass.r.at)) return { state: 'unvalidated', seen: open?.r ?? null };
+    return { state: fresh(pass.r.at) ? 'qualified' : 'expired', seen: pass.r };
   };
   // What speaks against an operation through one client is not outweighed by a pass through another.
-  const WORST: readonly State[] = ['conflict', 'failed', 'rejected', 'withdrawn', 'qualified', 'unvalidated', 'expired', 'outdated', 'none'];
+  const WORST: readonly State[] = ['conflict', 'failed', 'rejected', 'withdrawn', 'unvalidated', 'qualified', 'expired', 'outdated', 'none'];
   const rows = catalogue.map((c): Row => {
     const mine = receipts.filter((r) => r.record.operation === c.operation), read = mine.filter((r) => r.record.outcome !== 'denied');
     const callers = (['host', ...CLIENTS] as const).map((caller) => ({ caller, ...reduce(read.filter((r) => r.record.caller === caller), c) })).filter((v) => v.state !== 'none');
     const top = callers.reduce<(Verdict & { caller: Caller }) | null>((a, b) => (!a || WORST.indexOf(b.state) < WORST.indexOf(a.state) || (b.state === a.state && (b.seen?.at ?? 0) > (a.seen?.at ?? 0)) ? b : a), null);
-    const denied = mine.filter((r) => r.record.outcome === 'denied' && r.record.operationDigest === c.operationDigest && r.record.interfaceVersion === INTERFACE_VERSION && judge(r) === 'passed').map((r) => r.record.caller);
+    const denied = mine.filter((r) => r.record.outcome === 'denied' && matches(r.record, c) && fresh(r.at) && judge(r) === 'passed' && !read.some((f) => f.record.caller === r.record.caller && matches(f.record, c) && f.at >= r.at)).map((r) => r.record.caller);
     return {
       ...c, state: top?.state ?? 'none', observedAt: top?.seen?.record.at ?? null, connectorCommit: top?.seen?.record.connectorCommit ?? null, reference: top?.seen?.record.reference ?? null,
       callers: Object.fromEntries(callers.map((v) => [v.caller, v.state])), denied: (['host', ...CLIENTS] as const).filter((x) => denied.includes(x)),

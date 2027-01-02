@@ -16,7 +16,7 @@ export function verifyRemediation(at: { result: OperationResult; finishedAt: str
   // The engine wrote down when the change ended. A caller who names an earlier moment would let a look from before it count.
   const done = Math.max(parseUtc(at.finishedAt), at.result.finishedAt === null ? 0 : parseUtc(at.result.finishedAt));
   if (at.result.state !== 'succeeded') reasons.push(`OPERATION_${at.result.state.toUpperCase()}`);
-  if (!(done <= now)) reasons.push('NOT_FINISHED');
+  if ((at.result.state === 'succeeded' && at.result.finishedAt === null) || !(done <= now)) reasons.push('NOT_FINISHED');
   // The permission can have been taken back since, and somebody can have changed the target.
   const { recheck } = at; const looked = parseUtc(recheck.readAt);
   if (recheck.operation !== at.result.id) reasons.push('RECHECK_OF_ANOTHER_OPERATION');
@@ -37,7 +37,8 @@ export function verifyRemediation(at: { result: OperationResult; finishedAt: str
       else if (c.state === 'bad') { failed = true; reasons.push(`CHECK_BAD:${name}`); } else if (c.state === 'unknown') reasons.push(`CHECK_UNKNOWN:${name}`);
     }
   }
-  const body = { operation: at.result.id, verdict: failed ? 'failed' as const : reasons.length ? 'unverified' as const : 'verified' as const, reasons: [...new Set(reasons)].sort(), checks: [...at.checks].sort((a, b) => (digestOf(a) < digestOf(b) ? -1 : 1)) };
+  const evidence = [...new Map(at.checks.map((check) => [digestOf(check), check]))].sort(([a], [b]) => a < b ? -1 : 1);
+  const body = { operation: at.result.id, verdict: failed ? 'failed' as const : reasons.length ? 'unverified' as const : 'verified' as const, reasons: [...new Set(reasons)].sort(), checks: evidence.map(([, check]) => check) };
   const evidenceDigest = digestOf(body);
   return { schemaVersion: 'axal.cloudflare.verification/1', id: deriveId('art', 'cloudflare-verification', evidenceDigest), ...body, evidenceDigest };
 }

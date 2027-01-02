@@ -7,7 +7,7 @@ import { digestOf, toUtc } from '../contracts.ts';
 import { INTERFACE_VERSION } from '../index.ts';
 import { checklist, matrix, publishedReport, render, RESULTS, TRUST } from './docs.ts';
 import { EXTRACT, type Extract } from './openapi.ts';
-import { currentCatalogue, migrate, project, publicKeyText, QualificationError, recordDigest, signRecord, stateText, type ApprovalRecord, type Caller, type CatalogueEntry, type QualificationRecord, type ReceiptRecord, type SignedRecord, type State, type Trust, type ValidationRecord, type WithdrawalRecord } from './qualification.ts';
+import { currentCatalogue, ledgerDigest, migrate, project, publicKeyText, QualificationError, recordDigest, signRecord, stateText, type ApprovalRecord, type Caller, type CatalogueEntry, type QualificationRecord, type ReceiptRecord, type SignedRecord, type State, type Trust, type ValidationRecord, type WithdrawalRecord } from './qualification.ts';
 
 const T0 = Date.UTC(2027, 0, 10, 9), MIN = 60_000, DAY = 86_400_000;
 const at = (minutes: number): string => toUtc(T0 + minutes * MIN);
@@ -230,4 +230,26 @@ test('every operation can be qualified, and the three pages agree in each state'
       assert.ok(pages[2]!.includes(`| [${r.operation}](checklist.md#${r.operation.replaceAll('.', '')}) | ${stateText(r)} |`), r.operation);
     }
   }
+});
+
+test('current time and a newer unchecked observation prevent reuse of an old pass', () => {
+  const a = receive(10, 'passed'), b = receive(30, 'passed');
+  const records = [approval, a, check(a), b];
+  for (const order of permutations(records)) assert.equal(rowOf(order).state, 'unvalidated');
+  const nowMs = T0 + 181 * DAY;
+  assert.equal(rowOf([approval, a, check(a)], CLIENT, { nowMs }).state, 'expired');
+});
+
+test('live status requires a reviewed whole snapshot for one connector revision', () => {
+  const a = receive(10, 'passed'), b = receive(20, 'failed', { connectorCommit: 'b'.repeat(40) });
+  const live = (r: SignedRecord): SignedRecord => signRecord(r.record, syntheticKey(`qualification-${r.record.signedBy.replace(/-key$/, '')}`), 'live');
+  const records = [approval, a, check(a), b].map(live);
+  const t = { ...trust(), live: { connectorCommit: a.record.connectorCommit, ledgerDigest: ledgerDigest(ledger(records)) } };
+  const opts = { mode: 'live' as const, nowMs: T0 + 1000 * MIN };
+  assert.deepEqual(run(records, { ...opts, trust: t }), run([...records, records[0]!].reverse(), { ...opts, trust: t }));
+  assert.equal(rowOf(records, CLIENT, { ...opts, trust: t }).state, 'qualified');
+  assert.equal(rowOf(records, CLIENT, { ...opts, trust: { ...t, live: { ...t.live, connectorCommit: b.record.connectorCommit } } }).state, 'failed');
+  assert.deepEqual(codes(records, opts), ['LIVE_SNAPSHOT_UNAPPROVED']);
+  assert.deepEqual(codes(records.slice(0, -1), { ...opts, trust: t }), ['LIVE_SNAPSHOT_CHANGED']);
+  assert.deepEqual(issuesOf(() => project(ledger([], null), t, opts)), ['LIVE_SNAPSHOT_CHANGED: the complete ledger does not match the reviewed pin']);
 });

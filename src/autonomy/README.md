@@ -51,7 +51,8 @@ runs nothing that a rehearsal activated. No code outside tests and drills sets i
 5. Every condition is checked a third time. Only then is the run `verified`.
 
 Anything else puts the last approved version back. While a run is active, the conditions are also checked
-every 250 ms.
+every 250 ms. The engine rechecks the signed grading and rollback evidence while the class is active. A revoked
+reviewer or changed evidence digest requires a new qualification.
 
 ## Run states
 
@@ -67,8 +68,10 @@ every 250 ms.
 
 - **Stop everything:** `stop(by, reason)`, or revoke the project in the policy engine. Neither needs permission.
   All activations and approvals given so far end, also for queued work.
+- **Cancel one run:** the journal records cancellation for active runs so that a worker in another process sees it at its
+  next check. Restart recovery honors the same record.
 - **After a crash:** call `recover()` before any work, while no other process uses the register. An unfinished
-  result is never kept.
+  result is never kept. If another writer has changed the target, preserve that state and escalate.
 - **Start again after a stop or crash:** a new signed activation. The evidence stands.
 - **Start again after an incident:** all evidence for the class is void, so it needs 50 new cases and 20 new
   rollbacks. Incidents are a disagreement in grading, a failed or slow drill, a false claim, a forbidden file, a
