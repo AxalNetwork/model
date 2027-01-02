@@ -150,8 +150,14 @@ export class SharedState implements RatePort, CredentialState {
   }
   #scope({ policy, digest }: Known, { accountId, environment }: RatePolicy['scopes'][number]): RateScope {
     const { rateGroup, windowMs } = policy;
+    const body = canonicalize(policy);
     const wait = (kind: RateKind, operationId: string): number => {
-      if (this.#file.sql('SELECT digest FROM policy WHERE rate_group = ?').get(rateGroup)?.['digest'] !== digest) throw new AxalError('RATE_POLICY_CHANGED', `the rate policy ${rateGroup} was changed while this process ran`);
+      const row = this.#file.sql(`SELECT revision, digest, body,
+        (SELECT rate_group FROM covers WHERE account = ? AND environment = ?) AS binding
+        FROM policy WHERE rate_group = ?`).get(accountId, environment, rateGroup);
+      if (!row) return corrupt('the active rate policy is missing');
+      if (row['revision'] !== policy.revision) throw new AxalError('RATE_POLICY_CHANGED', `the rate policy ${rateGroup} was changed while this process ran`);
+      if (row['digest'] !== digest || row['body'] !== body || row['binding'] !== rateGroup) return corrupt('the active rate policy or its account binding was changed');
       return this.#wait(rateGroup, windowMs, [
         ['', [], policy.requestsPerWindow],
         ...(kind === 'graphql' ? [[" AND kind = 'graphql'", [], policy.graphqlPerWindow] as Count] : []),
@@ -190,6 +196,7 @@ export class SharedState implements RatePort, CredentialState {
   }
   /** For an operator: the policies that this process has, and what was sent under them. */
   report(): RateView[] {
+    this.#file.assertSame();
     const now = this.#clock.nowMs();
     return [...new Map([...this.#scopes.values()].map((s) => [s.rateGroup, s])).values()].map((s) => {
       const { policy: p, digest } = this.#inForce(s.rateGroup) ?? corrupt('a policy is missing in the state file');

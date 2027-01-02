@@ -33,7 +33,7 @@ export type ConnectorOptions = {
 };
 
 /** One admitted request. `dispatch` takes its place in the rate and may be called once. It is settled in `end`. */
-type Ticket = { dispatch(): void; answered(): void; end(): void };
+type Ticket = { dispatch(check: () => void): void; answered(): void; end(): void };
 type Used = { requests: number; unknown: number; unsettled: number; refusal: string | null; /** Why the rate could not say yes or no. */ rate: string | null };
 
 const RETRYABLE: ReadonlySet<ErrorCode> = new Set(['RATE_LIMITED', 'BUSY', 'TIMEOUT', 'TRANSPORT_FAILED', 'PROVIDER_UNAVAILABLE']);
@@ -116,12 +116,13 @@ function createEngine(options: ConnectorOptions): Connector {
     let outcome: RequestOutcome = 'not_sent';
     let over = false, begun = false;
     return {
-      dispatch() {
+      dispatch(check) {
         // One admission is one request, also when a provider of credentials asks twice or too late.
         if (over || begun) refuse('INTERNAL');
         begun = true;
         // The rate comes last. A task without budget, or a read whose credential fails, takes no place that others need.
         paced(used, () => scopeFor(target).reserve(kindOf(op), op.id));
+        check();
         outcome = 'unknown'; used.requests += 1;
       },
       answered() { if (!over) outcome = 'answered'; },
@@ -141,7 +142,7 @@ function createEngine(options: ConnectorOptions): Connector {
     const retry = options.retry;
     for (let attempt = 1; ; attempt += 1) {
       check();
-      try { return await exchangeOnce(op, r, page, signal, () => admit(attempt)); } catch (error) {
+      try { return await exchangeOnce(op, r, page, signal, check, () => admit(attempt)); } catch (error) {
         if (!(error instanceof Refusal) || !REPEATABLE.has(error.code) || !retry || attempt >= Math.min(retry.attempts, 5)) throw error;
         const wait = error.retryAfterMs ?? 250 * 2 ** (attempt - 1);
         if (wait > retry.maxWaitMs) throw error;
@@ -152,7 +153,7 @@ function createEngine(options: ConnectorOptions): Connector {
   }
 
   /** Sends one request and returns the checked envelope. The credential exists only inside this function. */
-  async function exchangeOnce(op: Operation, r: Resolved, page: Record<string, string>, signal: AbortSignal | undefined, admit: () => Ticket): Promise<Record<string, unknown>> {
+  async function exchangeOnce(op: Operation, r: Resolved, page: Record<string, string>, signal: AbortSignal | undefined, check: () => void, admit: () => Ticket): Promise<Record<string, unknown>> {
     const { credentialRef } = r.target;
     const fill = (text: string, encode: (v: string) => string = (v) => v): string => text.replace(/\{([a-z_]+)\}/g, (_, name: string) => encode(String(r.params[name] ?? refuse('INTERNAL'))));
     const each = (o: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fill(v)]));
@@ -181,7 +182,11 @@ function createEngine(options: ConnectorOptions): Connector {
       const exchange = credentials.withCredential(credentialRef, async (credential) => {
         // The credential may have taken a while. Nothing is sent for a call that has ended.
         if (stop.signal.aborted) return refuse(why);
-        mine.dispatch();
+        check();
+        mine.dispatch(() => {
+          if (stop.signal.aborted) refuse(why);
+          check();
+        });
         const how: TransportOptions = { credential, signal: stop.signal, maxBytes: limits.maxBytes };
         const answer = q.protocol === 'graphql' ? await (options.graphql ?? refuse('OPERATION_UNKNOWN')).query({ protocol: 'graphql', document: q.document, variables: each(q.variables) }, how)
           : await options.rest.send({ protocol: 'rest', method: q.method, path: fill(q.path, encodeURIComponent), query: { ...(q.method === 'GET' ? each(q.query ?? {}) : {}), ...r.query, ...page }, body: q.method === 'POST' ? fillBody(q.body) as Record<string, unknown> : null, ...(q.method === 'GET' && q.headers ? { headers: { 'cf-r2-jurisdiction': fill(q.headers['cf-r2-jurisdiction']) } } : {}) }, how);

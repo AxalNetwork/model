@@ -56,6 +56,34 @@ test('a credential works after a signed manifest and a verified token, and not b
   assert.deepEqual(u.w.mock.sent.map((r) => r.path), ['/user/tokens/verify']);
 });
 
+test('a manifest that expires while the vault is open sends no verification request', async () => {
+  const s = setup();
+  const host = s.make({ store: { read: async () => { s.w.clock.advance(MIN); return SECRET; } } });
+  await assert.rejects(host.install(signedManifest(s.w, REF, { expiresAt: toUtc(s.w.clock.nowMs() + MIN) })), { code: 'CREDENTIAL_UNAVAILABLE' });
+  assert.equal(s.w.mock.sent.length, 0);
+  assert.equal(s.quota.report()[0]?.remaining, 1000);
+  assert.equal(host.describe(REF), null);
+});
+
+test('an audit failure does not activate or extend a credential lease', async () => {
+  const s = setup();
+  let auditWorks = false;
+  const host = s.make({ leaseMs: MIN, audit: () => { if (!auditWorks) throw new Error(SECRET); } });
+  const manifest = signedManifest(s.w, REF);
+  await assert.rejects(host.install(manifest), (error: Error) => !String(error.stack).includes(SECRET));
+  assert.equal(host.describe(REF), null);
+  auditWorks = true;
+  await host.install(manifest);
+  const expiresAt = host.describe(REF)?.expiresAt;
+  auditWorks = false;
+  s.w.clock.advance(MIN / 2);
+  await host.prepare(REF);
+  assert.equal(host.describe(REF)?.expiresAt, expiresAt);
+  s.w.clock.advance(MIN / 2);
+  await assert.rejects(host.prepare(REF), { code: 'CREDENTIAL_UNAVAILABLE' });
+  assert.equal(host.describe(REF), null);
+});
+
 test('a manifest is refused when it is unsigned, changed, too broad, outside its time or malformed', async () => {
   const s = setup();
   const good = signedManifest(s.w, REF);
@@ -241,14 +269,31 @@ test('a slow vault cannot send after a revocation, and a hanging verification en
   assert.equal(await list(connector), 'TIMEOUT');
 });
 
-test('a revocation by another process counts while the vault is still reading', async () => {
+test('a revocation through a second state handle stops the first read waiting on the vault', async (t) => {
   const s = setup();
-  const state = new MemoryCredentialState();
-  let slow = false;
-  const host = s.make({ state, store: { read: async () => { if (slow) { await new Promise((r) => setTimeout(r, 5)); state.revoke(id32('token', '1')); } return SECRET; } } });
+  const dir = mkdtempSync(join(tmpdir(), 'credential-revocation-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'rate.db');
+  const rate = new SharedState(path, s.w.clock, s.w.policies());
+  const operator = new SharedState(path, s.w.clock, s.w.policies());
+  t.after(() => { operator.close(); rate.close(); });
+  let revoke = false;
+  let revokedAt = 0;
+  const host = s.make({ rate, store: { read: async () => {
+    if (revoke) {
+      await Promise.resolve();
+      operator.revoke(id32('token', '1'));
+      revokedAt = performance.now();
+    }
+    return SECRET;
+  } } });
   await host.install(signedManifest(s.w, REF));
-  slow = true;
-  await assert.rejects(host.withCredential(REF, async () => assert.fail('the token was lent')), { code: 'CREDENTIAL_UNAVAILABLE' });
+  const before = s.w.mock.sent.length;
+  revoke = true;
+  assert.equal(await list(s.connect(host, rate)), 'CREDENTIAL_UNAVAILABLE');
+  assert.equal(s.w.mock.sent.length, before);
+  assert.ok(revokedAt > 0);
+  t.diagnostic(`First read refused ${(performance.now() - revokedAt).toFixed(2)} ms after shared revocation committed`);
 });
 
 test('one policy decides about window, group and operation, and pauses add up to the longest', () => {
@@ -369,6 +414,7 @@ test('a credential serves one project and one environment, and a rotation cannot
   assert.deepEqual([await list(staging), staging.discover().length], ['CREDENTIAL_SCOPE', 0]);
   assert.equal(s.w.mock.sent.length, before);
   for (const change of [{ project: 'project-b' }, { environment: 'staging' as const }, { accountId: s.w.beta.id }]) await assert.rejects(s.host.install(signedManifest(s.w, REF, { revision: 2, ...change })), { code: 'MANIFEST_INVALID' }, JSON.stringify(change));
+  assert.equal(s.w.mock.sent.length, before, 'a manifest for another scope is refused before verification');
   assert.equal(await list(s.connect()), 'OK', 'the old one still serves');
   await assert.rejects(s.host.install({ ...signedManifest(s.w, REF), manifest: { ...signedManifest(s.w, REF).manifest, schemaVersion: '1.0.0' } }), { code: 'MANIFEST_INVALID' }, 'an older form names no project');
 });

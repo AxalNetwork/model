@@ -15,7 +15,7 @@ import { RequestQuota } from '../security/quota.ts';
 const root = new URL('../../../', import.meta.url).pathname;
 const META = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
 /** Servers that still run, so that a failed test leaves none. */
-const open = new Set<ChildProcess>();
+const open = new Map<ChildProcess, Promise<void>>();
 type Answer = { code: string; next: string | null };
 /** One server and its client. After a kill, `ask` says so. */
 function start(folder: string, name: string, limits: readonly number[], policy: Partial<RatePolicy> = {}) {
@@ -41,12 +41,18 @@ function start(folder: string, name: string, limits: readonly number[], policy: 
   });
   /** Follows pages, and begins again after an error, until it has asked `times` or the budget is clearly used up. */
   const work = async (times: number): Promise<string[]> => { const codes: string[] = []; for (let cursor: string | null = null; codes.length < times && codes.at(-1) !== 'ENDED' && codes.slice(-3).filter((c) => c === 'BUDGET_EXHAUSTED').length < 3;) { const a: Answer = await ask(cursor); codes.push(a.code); cursor = a.next; } return codes; };
-  open.add(child); void over.then(() => open.delete(child));
-  return { work, ready, kill: () => { child.kill('SIGKILL'); return over; }, end: () => { child.stdin.end(); return over; }, errors: () => errors };
+  open.set(child, over); void over.then(() => open.delete(child));
+  return { work, ready, kill: () => { child.kill('SIGKILL'); return over; }, end: () => { child.stdin.end(); return over; }, errors: () => errors, peakRssKiB: () => Number(/^peak-rss-kib=(\d+)$/m.exec(errors)?.[1]) };
 }
 const from = (folder: string, name: string): number => (existsSync(join(folder, 'provider.log')) ? readFileSync(join(folder, 'provider.log'), 'utf8').split('\n').filter((l) => l.endsWith(` ${name}`)).length : 0);
 const logged = (folder: string, kind: string): number => (existsSync(join(folder, 'provider.log')) ? readFileSync(join(folder, 'provider.log'), 'utf8').split('\n').filter((l) => l.startsWith(`${kind} `)).length : 0);
-async function inFolder(run: (folder: string) => Promise<void>): Promise<void> { const folder = mkdtempSync(join(tmpdir(), 'connector-shared-')); try { await run(folder); } finally { for (const c of open) c.kill('SIGKILL'); rmSync(folder, { recursive: true, force: true }); } }
+async function inFolder(run: (folder: string) => Promise<void>): Promise<void> {
+  const folder = mkdtempSync(join(tmpdir(), 'connector-shared-'));
+  try { await run(folder); } finally {
+    await Promise.all([...open].map(([child, ended]) => { child.kill('SIGKILL'); return ended; }));
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
 
 test('servers that read, repeat, are killed and start again never send more than one limit allows', () => inFolder(async (folder) => {
   const READS = 60, CHECKS = 5, limits = [READS, CHECKS];
@@ -54,7 +60,9 @@ test('servers that read, repeat, are killed and start again never send more than
   // One that is killed while it starts can lose its check in the same way as a read, so all are up first.
   await Promise.all(first.map((s) => s.ready));
   const running = first.map((s) => s.work(100));
-  while (logged(folder, 'read') < 15) await new Promise((r) => setTimeout(r, 2));
+  const startDeadline = performance.now() + 15_000;
+  while (logged(folder, 'read') < 15 && performance.now() < startDeadline) await new Promise((r) => setTimeout(r, 2));
+  assert.ok(logged(folder, 'read') >= 15, first.map((s) => s.errors()).join(' '));
   // Two die in the middle of their work, and others take their place.
   await Promise.all([first[0]!.kill(), first[1]!.kill()]);
   const second = ['d', 'e'].map((n) => start(folder, n, limits));
@@ -76,7 +84,8 @@ test('servers that read, repeat, are killed and start again never send more than
   assert.deepEqual(report.map((q) => [q.binding === 'one-task' ? 'reads' : 'checks', q.remaining]).sort(), [['checks', 0], ['reads', 0]]);
 }));
 
-test('servers share the rate of one window: checks, pages and attempts together', () => inFolder(async (folder) => {
+test('servers share the rate of one window: checks, pages and attempts together', { timeout: 60_000 }, (t) => inFolder(async (folder) => {
+  const started = performance.now();
   const limits = [1000, 100, 20], servers = ['a', 'b', 'c', 'd'].map((n) => start(folder, n, limits));
   const codes = (await Promise.all(servers.map((s) => s.work(30)))).flat();
   const all = logged(folder, 'read') + logged(folder, 'check');
@@ -86,7 +95,21 @@ test('servers share the rate of one window: checks, pages and attempts together'
   const late = start(folder, 'e', limits), found = await late.work(2);
   assert.ok(!found.includes('OK'), found.join());
   assert.equal(logged(folder, 'read') + logged(folder, 'check'), 20);
+  const elapsedMs = performance.now() - started;
   await Promise.all([...servers, late].map((s) => s.end()));
+  const peakRssKiB = Math.max(...servers.map((s) => s.peakRssKiB()));
+  assert.ok(Number.isFinite(peakRssKiB) && peakRssKiB > 0);
+  t.diagnostic(JSON.stringify({
+    cap: limits[2],
+    providerRequests: all,
+    logicalCalls: codes.length,
+    providerReads: logged(folder, 'read'),
+    credentialChecks: logged(folder, 'check'),
+    elapsedMs: Math.round(elapsedMs),
+    admittedRequestsPerSecond: Number((all * 1000 / elapsedMs).toFixed(2)),
+    providerRequestsPerLogicalCall: Number((all / codes.length).toFixed(3)),
+    maxWorkerPeakRssKiB: peakRssKiB,
+  }));
 }));
 
 test('a server with another policy does not start, and sends nothing, whichever number it would like', () => inFolder(async (folder) => {
