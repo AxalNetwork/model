@@ -79,3 +79,5 @@ The sets above are public and count as regression from now on. A real measure ne
 4. At least a third should lack the deciding record, and the right answer is then `open`.
 5. The labels stay outside of Git. This repository gets the digest of the file before the run, then the counts of the table above for each family, and the disagreements as a number.
 6. After a rule changes with the results in view, the set is spent.
+
+From `causal/4`, counterfactual evidence must name a different attempt and finish strictly after the original failure. The failed attempt itself cannot serve as a comparison on the same commit, its base or an unrelated change.

@@ -81,6 +81,10 @@ test('a written report with a missing, repeated, foreign or wrong end is refused
   assert.deepEqual(of({ files: [] }), ['END_MISSING']);
   assert.deepEqual(of({ files: [...good.files, ...good.files] }), ['COUNT_MISMATCH', 'END_REPEATED']);
   assert.deepEqual(of({ files: [...good.files, { file: 'b.test.ts', tests: 0, passed: 0, suites: 0 }] }), ['END_UNEXPECTED']);
+  const second = { file: 'b.test.ts', tests: 0, passed: 0, suites: 0 };
+  writeFileSync(join(dir, 'r'), JSON.stringify({ ...good, files: [...good.files, second] }));
+  const partial = readReport(join(dir, 'r'), dir);
+  assert.deepEqual(codes({ issues: completenessIssues({ status: 'exited', exitCode: 0 } as never, partial, ['works'], ['a.test.ts', 'b.test.ts']) }), ['FILE_NO_TESTS']);
   for (const wrong of [{ tests: 2 }, { passed: 0 }, { suites: 1 }]) assert.deepEqual(of({ files: [{ file: 'a.test.ts', ...n, ...wrong }] }), ['COUNT_MISMATCH']);
   for (const bad of [{ format: 'axal.tests/1' }, { files: undefined }, { files: [{ file: 'a.test.ts' }] }, { files: [{ ...n, file: 3 }] }, { files: [{ file: 'a.test.ts', ...n, tests: -1 }] }, { summary: null }]) assert.equal(of(bad), null, JSON.stringify(bad));
 });

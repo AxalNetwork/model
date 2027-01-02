@@ -57,6 +57,20 @@ test('a deployment that the service may depend on keeps the question open until 
   assert.equal(ask([...records, maybe, seen('back', { kind: 'without', part: 'deployment', result: 'failed-same' })]).cause, 'configuration-regression');
 });
 
+test('a configuration rollback must be a distinct run observed after the failure', () => {
+  const { pair } = sides.find((one) => one.name === 'config-or-deployment/left')!;
+  const control = seen('rollback', { kind: 'without', part: 'configuration', result: 'passed' });
+  assert.equal(ask([...pair.both, control]).cause, 'configuration-regression');
+  for (const invalid of [
+    { ...control, run: { id: FAILED.runId, attempt: FAILED.attempt } },
+    { ...control, at: FAILED.failedAt },
+  ]) {
+    const answer = ask([...pair.both, invalid]);
+    assert.equal(answer.cause, null);
+    assert.deepEqual(answer.notUsed.map((item) => item.id), ['rollback']);
+  }
+});
+
 test('a pass before the failure does not make a check unstable, and one after it does', () => {
   const records = [seen('symptom', { kind: 'symptom', code: 'assertion', subject: 'test/a.test.ts' }), seen('job', { kind: 'job', state: 'ran' }), seen('checkout', { kind: 'checkout', sha: COMMIT })];
   const pass = (at: string) => seen('pass', { kind: 'same-check', on: 'this-commit', result: 'passed' }, { at });

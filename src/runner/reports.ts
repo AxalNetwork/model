@@ -102,10 +102,11 @@ export function completenessIssues(step: StepResult, report: TestReport | null, 
   for (const r of report.rows) if (r.outcome === 'skipped' || r.outcome === 'todo') add('TEST_SKIPPED', `${r.outcome}: ${r.name}`, r.file);
   for (const name of report.emptySuites) add('SUITE_EMPTY', `a suite without a test: ${name}`);
   for (const file of new Set([...files, ...report.ends.map((e) => e.file)])) {
-    const ends = report.ends.filter((e) => e.file === file).length;
+    const ends = report.ends.filter((e) => e.file === file);
     if (!files.includes(file)) add('END_UNEXPECTED', 'a file that is not in the plan reported its end', file);
-    else if (ends === 0) add('END_MISSING', 'the file stopped before its last test', file);
-    else if (ends > 1) add('END_REPEATED', 'the file reported its end more than once', file);
+    else if (ends.length === 0) add('END_MISSING', 'the file stopped before its last test', file);
+    else if (ends.length > 1) add('END_REPEATED', 'the file reported its end more than once', file);
+    else if (ends[0]!.tests === 0) add('FILE_NO_TESTS', 'the required file reported zero tests', file);
   }
   const sum = (k: 'tests' | 'passed' | 'suites'): number => report.ends.reduce((n, e) => n + e[k], 0);
   if (report.ends.length && (['tests', 'passed', 'suites'] as const).some((k) => sum(k) !== report.listed[k])) add('COUNT_MISMATCH', 'the files counted other results than the report lists');
