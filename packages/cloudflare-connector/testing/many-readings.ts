@@ -1,6 +1,6 @@
 /** Generated readings for size tests. Every number is invented. */
 import { toUtc } from '../contracts.ts';
-import { freshness, observed, seal, unknown, type Observation, type Wanted } from '../observations/index.ts';
+import { environmentObservationId, freshness, observed, seal as sealCurrent, unknown, type Draft, type Observation, type Wanted } from '../observations/index.ts';
 
 /**
  * `one-window`: every reading is about one hour of one Worker. `copies`: ten measurements, delivered again and again.
@@ -11,9 +11,11 @@ import { freshness, observed, seal, unknown, type Observation, type Wanted } fro
 export const SHAPES = ['one-window', 'copies', 'many-windows', 'unknowns', 'everything'] as const;
 const START = Date.parse('2026-01-01T00:00:00.000Z'); const HOUR = 3_600_000;
 type Shape = (typeof SHAPES)[number];
-export const manyReadings = (shape: Shape, size: number): Observation[] => [...eachReading(shape, size)];
+export const manyReadings = (shape: Shape, size: number, version?: 'environment'): Observation[] => [...eachReading(shape, size, version)];
 /** One at a time, and all readings of one place together. */
-export function* eachReading(shape: Shape, size: number): Generator<Observation> {
+export function* eachReading(shape: Shape, size: number, version?: 'environment'): Generator<Observation> {
+  // Frozen results predate full resource identifiers. Retain their evidence references for the parity test.
+  const seal = version === 'environment' ? (d: Draft): Observation => ({ ...sealCurrent(d), id: environmentObservationId(d) }) : sealCurrent;
   const make = (n: number, hour: number): Observation => {
     const from = START + hour * HOUR; const kind = n % 10; const labels: Record<string, string> = kind === 0 || kind > 7 ? {} : { status: `status-${kind}` };
     return seal({
@@ -49,11 +51,11 @@ export function eachCovered(shape: 'busy' | 'sparse', size: number): { observati
   for (let i = 0; i < names; i += 1) for (let n = 0; n < perName && observations.length < size; n += 1) {
     const case_ = i % 9; const hour = 9_999 - Math.floor(n / 4) - (case_ === 2 ? 9 : 0); const environment = n % 2 === 0 ? 'development' as const : 'staging' as const; const metric = n % 4 < 2 ? 'errors' : 'requests'; const [from, to] = [START + hour * HOUR, START + (hour + 1) * HOUR];
     const value = case_ === 1 && environment === 'staging' ? unknown('permission_denied') : observed(metric === 'errors' ? n % 7 : 1_000);
-    observations.push(seal({
+    observations.push(sealCurrent({
       signal: 'worker.invocations', metric, resource: { alias: `site-${i}`, kind: 'worker', environment, account: `account-${i % 3}` }, labels: {}, window: { from: toUtc(from), to: toUtc(to) }, value, unit: metric === 'errors' ? 'errors' : 'requests', aggregate: 'sum', series: [], sampling: { state: 'unsampled' }, completeness: { state: 'complete', expectedBuckets: 1, seenBuckets: 1 }, attribution: { state: 'direct' },
       provenance: { template: 'invocations', dataset: 'synthetic', requestDigest: `sha256:${'0'.repeat(64)}`, responseDigest: null, requests: 1, verification: 'mock-only', documentation: 'https://developers.cloudflare.com/analytics/graphql-api/' }, freshness: freshness(now, toUtc(to), HOUR), caveats: [],
     }));
-    const last = observations.at(-1) as Observation; if (case_ === 3 && n < 4 && observations.length < size) { const { schemaVersion, id, ...draft } = last; observations.push(seal({ ...draft, value: observed(77), freshness: freshness(now - 1, toUtc(to), HOUR) })); }
+    const last = observations.at(-1) as Observation; if (case_ === 3 && n < 4 && observations.length < size) { const { schemaVersion, id, ...draft } = last; observations.push(sealCurrent({ ...draft, value: observed(77), freshness: freshness(now - 1, toUtc(to), HOUR) })); }
     if (n < 4) wanted.push({ account: last.resource.account, resource: case_ === 4 ? `absent-${i}` : last.resource.alias, environment, kind: 'worker', signal: last.signal, metric, maxLagMs: 3 * HOUR });
   }
   return { observations, wanted, now };

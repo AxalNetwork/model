@@ -1,8 +1,9 @@
 import { deriveId, parseUtc, toUtc, type Clock, type Sha256Digest } from '../contracts.ts';
 import type { ResourceRef } from './scope.ts';
 
-/** Version 2 has the environment in the identifier. `identity.ts` reads version 1, and nothing else may. */
-export const OBSERVATION_SCHEMA = 'axal.cloudflare.observation/2' as const;
+/** Version 3 binds the full resource reference. Older versions are read through reconciliation. */
+export const OBSERVATION_SCHEMA = 'axal.cloudflare.observation/3' as const;
+export const ENVIRONMENT_OBSERVATION_SCHEMA = 'axal.cloudflare.observation/2' as const;
 
 export type TimeWindow = { from: string; to: string };
 
@@ -91,6 +92,7 @@ export const valueOf = (o: Observation): number | null => (o.value.state === 'ob
 
 export type Draft = Omit<Observation, 'schemaVersion' | 'id'>;
 type Named = Pick<Draft, 'signal' | 'metric' | 'resource' | 'labels' | 'window' | 'freshness'>;
-export const observationId = ({ signal, metric, resource: r, labels, window, freshness }: Named): string => deriveId('obs', signal, metric, r.account, r.alias, r.environment, { ...labels }, window.from, window.to, freshness.readAt);
+export const environmentObservationId = ({ signal, metric, resource: r, labels, window, freshness }: Named): string => deriveId('obs', signal, metric, r.account, r.alias, r.environment, { ...labels }, window.from, window.to, freshness.readAt);
+export const observationId = ({ signal, metric, resource: r, labels, window, freshness }: Named): string => deriveId('obs', OBSERVATION_SCHEMA, signal, metric, r.account, r.alias, r.environment, r.kind, { ...labels }, window.from, window.to, freshness.readAt);
 export const seal = (draft: Draft): Observation => ({ ...draft, schemaVersion: OBSERVATION_SCHEMA, id: observationId(draft) });
 export const freshness = (nowMs: number, windowEnd: string, staleAfterMs: number): Freshness => ({ readAt: toUtc(nowMs), windowEnd, staleAt: toUtc(nowMs + staleAfterMs) });

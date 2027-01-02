@@ -28,7 +28,7 @@ type Seen = { control: string; resource: string };
 
 /** Compares two scans of one zone. The same configuration and the same baseline always give `persists` for every finding. */
 export function compareScans(before: PostureReport, after: PostureReport): ScanComparison {
-  if (typeof before.zone !== 'string' || before.zone !== after.zone || before.schemaVersion !== after.schemaVersion || !before.sections || !after.sections) throw new AxalError('REPORTS_NOT_COMPARABLE', 'the reports are about different zones, or one is too old');
+  if (typeof before.zone !== 'string' || before.zone !== after.zone || before.scope !== after.scope || before.schemaVersion !== after.schemaVersion || !before.sections || !after.sections) throw new AxalError('REPORTS_NOT_COMPARABLE', 'the reports are about different zones, or one is too old');
   if (!(parseUtc(before.readAt) < parseUtc(after.readAt))) throw new AxalError('SCANS_OUT_OF_ORDER', 'the second report has to be younger');
   const names = Object.keys(SECTION_READS) as SectionName[]; const unread = names.filter((n) => !before.sections[n] || !after.sections[n]); const changed = names.filter((n) => !unread.includes(n) && before.sections[n] !== after.sections[n]);
   const sameBaseline = before.baselineDigest === after.baselineDigest;

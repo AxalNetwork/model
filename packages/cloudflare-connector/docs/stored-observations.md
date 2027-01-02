@@ -1,13 +1,14 @@
 # Stored observations and their identifiers
 
-The identifier of an observation has two versions. Version 1 left the environment out, so `site` in staging and `site` in
-production had one identifier. Version 2 contains it. This page says how to read records of version 1 as evidence, and
-how to go back. Everything here is offline. No stored production records are known, and no migration runs by itself.
+Version 3 binds the full resource reference. Version 1 omitted the environment, and versions 1 and 2 omitted the
+resource kind. Two different resources could therefore share an identifier. No stored production records are known.
+The offline reader works from the original records and performs no automatic migration.
 
 | Version | `schemaVersion` | The identifier covers |
 | --- | --- | --- |
 | 1 | `axal.cloudflare.observation/1` | signal, metric, account, alias, labels, window, time of the read |
 | 2 | `axal.cloudflare.observation/2` | the same, and the environment |
+| 3 | `axal.cloudflare.observation/3` | the same, plus resource kind and the identifier scheme version |
 
 ## Where an identifier is kept
 
@@ -17,7 +18,7 @@ how to go back. Everything here is offline. No stored production records are kno
 | `cf_episodes` and `cf_timeline` of the supervisor | Yes, as the text `observation:obs_…` in the evidence of an incident | The text stays. `resolveId` says what it means today |
 | Records for the incident engine: `evidenceDigest` | Yes, in the checkpoint of that engine | A digest covers the identifier, so a read before and after the change has two digests. The engine knows a fact by other fields, and neither digest is rewritten |
 | Plans, approvals, operations, posture, inventory | They hold no identifier of an observation | Nothing to do |
-| Whole observations | Nothing stored them until now | `EvidenceArchive` is the first place, for both versions |
+| Whole observations | Yes, optional | `EvidenceArchive` preserves all original versions |
 
 ## Reading old records
 
@@ -28,7 +29,7 @@ const stored = archive.read(keys);              // or reconcile(records, receipt
 const verdicts = detectStored(stored, clock);
 ```
 
-A record of version 1 counts only when a signed receipt covers its exact bytes and names the environment of the resource:
+A record of version 1 or 2 counts only when a signed receipt covers its exact bytes and names the full resource scope. The original host receipt must bind account, alias, kind and environment. A version 2 record without that receipt remains withheld because its ID never bound its kind.
 
 ```json
 {"schemaVersion":"axal.cloudflare.observation-receipt/1",
@@ -36,10 +37,9 @@ A record of version 1 counts only when a signed receipt covers its exact bytes a
  "records":["sha256:…"]}
 ```
 
-The host signs this text with Ed25519. The reader needs only the public key. No such receipts existed before, so whoever
-holds old records also has to have a host that can truthfully say what its session was allowed to read.
+The host signs this text with Ed25519. The reader needs only the public key. Use only receipts from the original authorized scope. An old identifier or a resource alias alone cannot establish that scope.
 
-An accepted record gets its new identifier, and is then the same as if it had been read today. An entry in `aliases`
+An accepted record gets its new identifier, and is then the same as if it had been read today. An `axal.cloudflare.observation-alias/2` entry in `aliases`
 keeps the old and the new identifier, the digest of the original, the receipts, and what the record itself said about its
 environment.
 
@@ -61,7 +61,7 @@ Find the original by its digest and decide what to do with it.
 **Good news.** A withheld record can hide a newer or worse number. `detectStored` therefore answers
 `EVIDENCE_WITHHELD` instead of `normal` for its resource, and for every resource when nobody knows what it was about. So it
 proves neither health nor recovery. Bad news stays bad news. `detect`, `recoveryOf` and `toReading` refuse a record of
-version 1 with `IDENTITY_OUTDATED`.
+versions 1 and 2 with `IDENTITY_OUTDATED`.
 
 **The same answer every time.** `reconcile` depends only on the set of originals. Order, repeats, another start and an
 import that stopped halfway do not change `digest`.
@@ -78,7 +78,7 @@ never stored. An import is taken completely or not at all.
 | `PRIVATE_DATA` | A text with what looks like a secret |
 | `ARCHIVE_DAMAGED` | A stored text no longer has its digest. Restore a backup, and keep the damaged file |
 
-`read` works in memory. The limits of the archive are its bound.
+`read` holds the originals and the retained normalized output in memory. Reconciliation indexes content digests rather than a second full canonical copy of every record. Use `examineStream` for grouped conflict scans over normalized input with a bounded working set.
 
 ## Runbook
 
@@ -89,9 +89,7 @@ before you rely on anything.
 
 **After a crash.** Run the same import again. `added` counts only what was missing.
 
-**Back.** Start the earlier version. The originals of version 1 are unchanged, byte for byte, and the earlier tables were
-not touched. The earlier version does not know version 2, so it must not read those records. Going forward again needs no
-repair.
+**Back.** Start the earlier version. The original texts and signatures are unchanged. Keep later-version records out of the earlier reader and verify the earlier replay digest against the backup. A forward replay takes the same originals and needs no rewrite.
 
 **Rehearsal.** `automation/test/stored-evidence.test.ts` does all of this with synthetic records and a key that it makes
 itself. A rehearsal on real records needs its own approval.

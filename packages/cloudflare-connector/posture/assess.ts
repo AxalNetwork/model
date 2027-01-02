@@ -40,7 +40,7 @@ export const readsOf = (control: string): string[] => { const { needs } = contro
 function assertSame(reports: readonly PostureReport[]): PostureReport {
   const [first] = reports;
   if (!first) throw new AxalError('NOTHING_TO_ASSESS', 'at least one report is needed');
-  if (reports.some((r) => typeof r.zone !== 'string' || typeof r.baselineDigest !== 'string' || r.schemaVersion !== first.schemaVersion || r.zone !== first.zone)) throw new AxalError('REPORTS_NOT_COMPARABLE', 'the reports are about different zones');
+  if (reports.some((r) => typeof r.zone !== 'string' || typeof r.baselineDigest !== 'string' || r.schemaVersion !== first.schemaVersion || r.zone !== first.zone || r.scope !== first.scope)) throw new AxalError('REPORTS_NOT_COMPARABLE', 'the reports are about different zones');
   if (reports.some((r) => r.baselineDigest !== first.baselineDigest)) throw new AxalError('BASELINE_CHANGED', 'the reports were made with different baselines');
   return first;
 }
@@ -60,7 +60,8 @@ const worse = (a: Finding, b: Finding): number => (a.standing === b.standing ? (
 export function assessPosture(reports: readonly PostureReport[], at: { clock: Clock; maxAgeMs?: number; changedAt?: string }): Assessment {
   const first = assertSame(reports); const now = at.clock.nowMs(); const maxAge = at.maxAgeMs ?? HOUR;
   if (reports.some((r) => parseUtc(r.readAt) > now)) throw new AxalError('EVIDENCE_FROM_THE_FUTURE', 'a report was read after now');
-  const sorted = [...reports].map((r) => ({ r, digest: digestOf(r), ms: parseUtc(r.readAt) })).sort((a, b) => b.ms - a.ms || (a.digest < b.digest ? -1 : 1)).filter((x, i, all) => all.findIndex((y) => y.digest === x.digest) === i);
+  const byDigest = new Map(reports.map((r) => [digestOf(r), r]));
+  const sorted = [...byDigest].map(([digest, r]) => ({ r, digest, ms: parseUtc(r.readAt) })).sort((a, b) => b.ms - a.ms || (a.digest < b.digest ? -1 : 1));
   const relevant = sorted.filter((x) => at.changedAt === undefined || x.ms > parseUtc(at.changedAt)); const fresh = relevant.filter((x) => now - x.ms <= maxAge); const newest = fresh.filter((x) => x.ms === fresh[0]?.ms);
   const issues: PostureIssue[] = [];
   const make = (control: string, resource: string | null, state: PostureIssue['state'], confidence: PostureIssue['confidence'], reasons: string[], seen: { f: Finding; report: string }[], next: PostureIssue['action']['next'], readAt: number): void => {
@@ -76,8 +77,12 @@ export function assessPosture(reports: readonly PostureReport[], at: { clock: Cl
     const seen = relevant.flatMap(({ r, digest }) => { const [f] = r.findings.filter((x) => x.control === control && x.resource === resource).sort(worse); return f ? [{ f, report: digest }] : []; });
     const [latest] = seen; const says = fresh.map((x) => ({ ...x, says: saysOf(x.r, control, resource) }));
     // A report judges an exception at the time of the read, and it can have ended since.
-    const ended = newest.flatMap(({ r }) => r.exceptions.filter((e) => e.control === control && e.resource === resource)).some((e) => parseUtc(e.expiresAt) <= now);
-    if (ended) { make(control, resource, 'verified', 'medium', ['EXCEPTION_ENDED_AFTER_THE_READ'], seen, 'read_again', newest[0]?.ms ?? now); continue; }
+    const ended = newest.flatMap(({ r }) => r.exceptions.filter((e) => e.control === control && e.resource === resource && parseUtc(e.expiresAt) <= now));
+    if (ended.length > 0) {
+      const acceptedRisk = ended.every((e) => e.verdict === 'accepted_risk');
+      make(control, resource, acceptedRisk ? 'verified' : 'unknown', acceptedRisk ? 'medium' : 'low', ['EXCEPTION_ENDED_AFTER_THE_READ'], seen, 'read_again', newest[0]?.ms ?? now);
+      continue;
+    }
     if (!latest) {
       // Somebody accepted it, the time is over, and since then nobody could look. The problem is not known to be gone.
       const over = relevant.find(({ r }) => r.exceptions.some((e) => e.control === control && e.resource === resource && parseUtc(e.expiresAt) <= now));
@@ -121,7 +126,7 @@ export function remediationProof(before: PostureReport, after: readonly PostureR
   if (parseUtc(before.readAt) > changed) reasons.push('FIRST_REPORT_AFTER_CHANGE');
   if (after.length === 0) reasons.push('NO_LATER_REPORT');
   for (const r of after) {
-    if (r.zone !== before.zone || typeof r.zone !== 'string' || r.schemaVersion !== before.schemaVersion) { reasons.push('OTHER_ZONE'); continue; }
+    if (r.zone !== before.zone || r.scope !== before.scope || typeof r.zone !== 'string' || r.schemaVersion !== before.schemaVersion) { reasons.push('OTHER_ZONE'); continue; }
     if (r.baselineDigest !== before.baselineDigest || typeof r.baselineDigest !== 'string') { reasons.push('BASELINE_CHANGED'); continue; }
     const read = parseUtc(r.readAt);
     if (!(read > changed)) { reasons.push('READ_BEFORE_CHANGE'); continue; }
@@ -130,5 +135,5 @@ export function remediationProof(before: PostureReport, after: readonly PostureR
     if (says === 'here') bad = true; else if (says === 'accepted') reasons.push('ONLY_ACCEPTED'); else if (says === 'unknown') reasons.push('CONTROL_NOT_ANSWERED'); else good += 1;
   }
   if (bad && good > 0) reasons.push('READINGS_DIFFER');
-  return { verdict: bad ? 'still_there' : reasons.length > 0 ? 'unproven' : 'fixed', reasons: [...new Set(reasons)].sort(), control: f.control, resource: f.resource, before: digestOf(before), after: after.map((r) => digestOf(r)).sort() };
+  return { verdict: bad ? 'still_there' : reasons.length > 0 ? 'unproven' : 'fixed', reasons: [...new Set(reasons)].sort(), control: f.control, resource: f.resource, before: digestOf(before), after: [...new Set(after.map((r) => digestOf(r)))].sort() };
 }

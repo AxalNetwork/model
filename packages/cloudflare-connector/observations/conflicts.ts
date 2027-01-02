@@ -1,3 +1,4 @@
+import { createHash, type Hash } from 'node:crypto';
 import { AxalError, canonicalize } from '../contracts.ts';
 import type { Observation } from './observation.ts';
 
@@ -109,19 +110,36 @@ export function examineStream(source: () => Iterable<Observation>, limits: Strea
   const found = new Findings(); const places = new Set<string>(); const home = new Map<string, number>(); const twice = new Set<string>(); let readings = 0;
   const stop = (reason: StreamStop): StreamExamined => ({ state: 'partial', reason, readings, conflicts: found.done().conflicts });
   let held: Observation[] = []; let open: string | null = null;
+  // Reopening can only be necessary for a multi-place source. Use exact serialization in both passes
+  // so a same-length change to an unrelated row cannot turn a partial result into a complete one.
+  let snapshot: Hash | undefined;
+  const addTo = (hash: Hash, o: Observation): void => { hash.update(JSON.stringify(o)).update('\n'); };
   for (const o of source()) {
     const place = placeOf(o);
-    if (place !== open) { examinePlace(held, found); held = []; if (places.has(place)) return stop('NOT_GROUPED'); places.add(place); open = place; }
+    if (place !== open) {
+      if (open !== null && snapshot === undefined) {
+        snapshot = createHash('sha256');
+        for (const previous of held) addTo(snapshot, previous);
+      }
+      examinePlace(held, found); held = [];
+      if (places.has(place)) return stop('NOT_GROUPED');
+      places.add(place); open = place;
+    }
     if (held.length >= limits.maxHeld) return stop('TOO_MANY_HELD');
     const first = home.get(o.id); if (first === undefined) home.set(o.id, places.size); else if (first !== places.size) twice.add(o.id);
     if (home.size + places.size > limits.maxIndexed) return stop('TOO_MANY_INDEXED');
+    if (snapshot) addTo(snapshot, o);
     held.push(o); readings += 1;
   }
   examinePlace(held, found); held = [];
-  if (twice.size > 0) {
-    const seen = new Contents(twice); let again = 0;
-    for (const o of source()) { seen.take(o); again += 1; if (seen.size > limits.maxHeld) return stop('TOO_MANY_HELD'); }
-    if (!seen.report(found) || again !== readings) return stop('SOURCE_CHANGED');
+  if (snapshot && twice.size > 0) {
+    const seen = new Contents(twice); const replay = createHash('sha256'); let again = 0;
+    for (const o of source()) {
+      if (++again > readings) return stop('SOURCE_CHANGED');
+      addTo(replay, o); seen.take(o);
+      if (seen.size > limits.maxHeld) return stop('TOO_MANY_HELD');
+    }
+    if (again !== readings || snapshot.digest('hex') !== replay.digest('hex') || !seen.report(found)) return stop('SOURCE_CHANGED');
   }
   return { state: 'complete', readings, ...found.done() };
 }
@@ -146,7 +164,7 @@ function examinePlace(observations: readonly Observation[], out: Findings): void
       const labels = names.length === 0 ? '[]' : JSON.stringify(Object.entries(o.labels).sort(([a], [b]) => compare(a, b)));
       const value = o.value.state === 'observed' ? o.value.value : null; const least = o.value.state === 'observed' ? o.value.value : o.value.lowerBound ?? 0;
       // An estimate changes from read to read, so two sampled numbers may differ.
-      const reading: Reading = { o, id, at: o.freshness.readAt, value, least, exact: value !== null && o.sampling.state !== 'sampled' };
+      const reading: Reading = { o, id, at: o.freshness.readAt, value, least, exact: value !== null && o.sampling.state === 'unsampled' && o.completeness.state === 'complete' };
       const metric = JSON.stringify([o.provenance.template, o.signal, o.metric]); const unit = JSON.stringify([o.unit, o.aggregate]);
       const found = units.get(`${metric} ${labels}`) ?? new Map<string, string[]>(); append(found, unit, id); units.set(`${metric} ${labels}`, found);
 
@@ -178,7 +196,7 @@ function examinePlace(observations: readonly Observation[], out: Findings): void
   for (const [code, , , certainty] of LOGS) {
     const [none, some] = [hour.quiet.get(code), hour.logged.get(code)];
     // A sample can miss everything, so its zero is no proof.
-    if (none && some) add(code, [...none, ...some], none.every((r) => r.o.sampling.state === 'sampled') ? 'hint' : certainty);
+    if (none && some) add(code, [...none, ...some], none.every((r) => !r.exact) ? 'hint' : certainty);
   }
   for (const found of units.values()) if (found.size > 1) for (const list of found.values()) for (const id of list) out.setAside('UNITS_MIXED', id);
 }

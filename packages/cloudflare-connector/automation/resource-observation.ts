@@ -1,6 +1,6 @@
 import { AxalError, digestOf, type Sha256Digest } from '#shared';
 import { bindVersion, type ReleaseHistory, type VersionBinding, type UnknownReason } from '../observations/index.ts';
-import { resourceKey, type Verdict } from './detect.ts';
+import { historyIsAbout, resourceKey, type Verdict } from './detect.ts';
 
 /**
  * One judgement about one resource, `axal.resource-observation/1` (#29). Session 03 owns the record in
@@ -40,11 +40,12 @@ export function toResourceObservation(v: Verdict, project: string, context: Rele
   const signal = Object.hasOwn(SIGNAL, v.rule) ? SIGNAL[v.rule] : undefined; const [now] = v.evidence;
   // The shared record has no comparison for a drop, so `traffic.lost` stays here and is counted as `no-signal`.
   if (!signal || !now || v.kind === 'drop') return null;
-  const gap = v.state === 'unknown' ? GAP[v.reason as keyof typeof GAP] ?? 'result-unusable' : now.value.state === 'unknown' ? GAP[now.value.reason.toUpperCase() as keyof typeof GAP] : null;
+  const status = v.contested.length > 0 ? 'unknown' : v.state;
+  const gap = v.contested.length > 0 ? 'result-unusable' : status === 'unknown' ? GAP[v.reason as keyof typeof GAP] ?? 'result-unusable' : now.value.state === 'unknown' ? GAP[now.value.reason.toUpperCase() as keyof typeof GAP] : null;
   return {
-    schemaVersion: 'axal.resource-observation/1', project, account: v.account, resource: v.resource, resourceKind: v.resourceKind, environment: v.environment, signal, comparison: v.kind, status: v.state,
+    schemaVersion: 'axal.resource-observation/1', project, account: v.account, resource: v.resource, resourceKind: v.resourceKind, environment: v.environment, signal, comparison: v.kind, status,
     // A number that decides nothing is not passed on as if it did.
-    value: v.state !== 'unknown' && now.value.state === 'observed' ? now.value.value : null, lowerBound: now.value.state === 'unknown' ? now.value.lowerBound : null, threshold: v.threshold,
+    value: status !== 'unknown' && now.value.state === 'observed' ? now.value.value : null, lowerBound: now.value.state === 'unknown' ? now.value.lowerBound : null, threshold: v.threshold,
     samples: storedRows(now),
     windowFrom: v.window.from, windowTo: v.window.to, receivedAt: now.freshness.readAt, staleAt: v.evidence.map((o) => o.freshness.staleAt).sort()[0] ?? now.freshness.staleAt,
     ruleDigest: v.ruleDigest, evidenceDigest: digestOf(v.evidence), completeness: gap === null ? 'complete' : 'partial', gap, attribution: v.evidence.some((o) => o.attribution.state === 'shared') ? 'shared' : 'direct', source: now.signal === 'account.billing' ? 'cloudflare-billing' : 'cloudflare-metric', release: linkOf(v, context),
@@ -56,7 +57,12 @@ function storedRows({ value, sampling, unit }: Verdict['evidence'][number]): num
   return Math.round(value.value / sampling.interval) || null;
 }
 /** Only a Worker has versions. A queue, a database or a bill is never given a release, however close in time one was. */
-const bindingOf = (v: Verdict, releases: ReleaseContext['releases']): VersionBinding | null => { const key = resourceKey(v); const history = v.resourceKind === 'worker' && Object.hasOwn(releases, key) ? releases[key] : undefined; return v.resourceKind !== 'worker' ? null : history ? bindVersion(v.window, history) : { state: 'unbound', reason: 'history_unknown' }; };
+function bindingOf(v: Verdict, releases: ReleaseContext['releases']): VersionBinding | null {
+  if (v.resourceKind !== 'worker') return null;
+  const key = resourceKey(v);
+  const history = Object.hasOwn(releases, key) ? releases[key] : undefined;
+  return history && historyIsAbout(history, v) === 'yes' ? bindVersion(v.window, history) : { state: 'unbound', reason: 'history_unknown' };
+}
 function linkOf(v: Verdict, { releases, commits }: ReleaseContext): ReleaseLink | null {
   const bound = bindingOf(v, releases);
   return bound?.state === 'bound' && Object.hasOwn(commits, bound.ref) ? commits[bound.ref] ?? null : null;

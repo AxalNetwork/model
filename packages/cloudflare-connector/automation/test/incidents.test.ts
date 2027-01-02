@@ -68,10 +68,13 @@ test('an alarm that joins later has to be normal too, and evidence that went sta
 
 const link: ReleaseLink = { repository: 'AxalNetwork/StudioOS', releaseSha: 'a'.repeat(40), evidenceDigest: `sha256:${'1'.repeat(64)}` };
 test('a resource observation is given a release only when a deployment record shows it', () => {
-  const ref = versionRef('dev-account', 'site-dev', 'v'); const steady: ReleaseHistory = { state: 'read', complete: true, readAt: toUtc(NOW), deployments: [{ at: toUtc(NOW - 9 * HOUR), versions: [{ ref, percentage: 100 }] }] };
+  const ref = versionRef('dev-account', 'site-dev', 'v'); const steady: ReleaseHistory = { state: 'read', complete: true, readAt: toUtc(NOW), resource: errors(200)[0]!.resource, deployments: [{ at: toUtc(NOW - 9 * HOUR), versions: [{ ref, percentage: 100 }] }] };
   const release = (observations: Observation[], rule: string, history: ReleaseHistory | null, commits: Record<string, ReleaseLink> = { [ref]: link }) => toResourceObservation(only(look({ observations }).verdicts, rule), 'p', { releases: history ? { 'dev-account/site-dev': history, 'dev-account/jobs': history } : {}, commits })?.release;
   assert.deepEqual(release(errors(200), 'worker.error_share', steady), link);
-  for (const [why, history, commits] of [['no history', null, undefined], ['no record of the commit', steady, {}], ['unreadable', { state: 'unknown', reason: 'x' }, undefined], ['split', { state: 'read', complete: true, deployments: [{ at: toUtc(NOW - 9 * HOUR), versions: [{ ref, percentage: 90 }, { ref: 'ver_x', percentage: 10 }] }] }, undefined], ['mixed', { state: 'read', complete: true, deployments: [{ at: toUtc(NOW - HOUR / 2), versions: [{ ref, percentage: 100 }] }, ...steady.deployments] }, undefined]] as [string, ReleaseHistory | null, Record<string, ReleaseLink> | undefined][]) assert.equal(release(errors(200), 'worker.error_share', history, commits), null, why);
+  assert.equal(release(errors(200), 'worker.error_share', { ...steady, resource: { ...steady.resource!, environment: 'staging' } }), null);
+  const { resource: _, ...unscoped } = steady;
+  assert.equal(release(errors(200), 'worker.error_share', unscoped), null);
+  for (const [why, history, commits] of [['no history', null, undefined], ['no record of the commit', steady, {}], ['unreadable', { state: 'unknown', reason: 'x' }, undefined], ['split', { ...steady, deployments: [{ at: toUtc(NOW - 9 * HOUR), versions: [{ ref, percentage: 90 }, { ref: 'ver_x', percentage: 10 }] }] }, undefined], ['mixed', { ...steady, deployments: [{ at: toUtc(NOW - HOUR / 2), versions: [{ ref, percentage: 100 }] }, ...steady.deployments] }, undefined]] as [string, ReleaseHistory | null, Record<string, ReleaseLink> | undefined][]) assert.equal(release(errors(200), 'worker.error_share', history, commits), null, why);
   const queueNamedLikeWorker = dead(9).map((o) => ({ ...o, resource: { ...o.resource, kind: 'queue' as const } })); assert.equal(release(queueNamedLikeWorker, 'queue.dead_letters', steady), null, 'a queue has no release');
 });
 test('development, shared and unknown readings are handed over, and every one that is not has a reason', () => {

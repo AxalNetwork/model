@@ -23,7 +23,7 @@ export type AreaCoverage = { area: string; asked: number; answered: number; notA
 export type ExceptionNote = { index: number; control: string; problem: ExceptionProblem };
 export type PostureReport = {
   schemaVersion: typeof POSTURE_SCHEMA; readAt: string; baseline: string; captureDigest: string;
-  /** Reference of the zone, so that reports of two zones are never compared. */ zone: string; /** The version is only a name. Two baselines with one version differ here. */ baselineDigest: string;
+  /** Reference of the zone, so that reports of two zones are never compared. */ zone: string; /** Digest of the connector scope for host-collected reports. */ scope?: string; /** The version is only a name. Two baselines with one version differ here. */ baselineDigest: string;
   /** Digest of each section that was read completely, so that two scans can say whether the configuration changed. */ sections: Partial<Record<SectionName, string>>;
   results: ControlResult[]; findings: Finding[]; exceptions: { control: string; resource: string; approvedBy: string; expiresAt: string; verdict: 'accepted_risk' | 'false_positive' }[];
   idleExceptions: ExceptionNote[];
@@ -121,5 +121,5 @@ export function checkPosture(capture: Capture, baseline: Baseline): PostureRepor
     return { area, asked: asked.length, answered: asked.length - open.length, notAsked: own.length - asked.length, unread: open.map((r) => `${r.control}: ${r.reason ?? ''}`) };
   });
   const sections: PostureReport['sections'] = Object.fromEntries((Object.keys(SECTION_READS) as SectionName[]).flatMap((name) => { const s = capture[name]; return s.state === 'read' && s.complete ? [[name, evidenceDigest(name)]] : []; }));
-  return { schemaVersion: POSTURE_SCHEMA, readAt: capture.readAt, baseline: baseline.version, captureDigest: digestOf(capture), zone: deriveId('zone', capture.zone.toLowerCase().replace(/\.$/, '')), baselineDigest, sections, results, findings, exceptions, idleExceptions, standing, counts, coverage, clean: counts.violated === 0 && counts.unknown === 0 };
+  return { schemaVersion: POSTURE_SCHEMA, readAt: capture.readAt, baseline: baseline.version, captureDigest: digestOf(capture), zone: deriveId('zone', capture.zone.toLowerCase().replace(/\.$/, '')), baselineDigest, ...(capture.scope === undefined ? {} : { scope: capture.scope }), sections, results, findings, exceptions, idleExceptions, standing, counts, coverage, clean: counts.violated === 0 && counts.unknown === 0 };
 }

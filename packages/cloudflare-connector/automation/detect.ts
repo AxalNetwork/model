@@ -35,7 +35,7 @@ export type Verdict = {
 
 /** How little a verdict allows: a bad hour first, then an open one, then a contested one. */
 const severity = (v: Verdict): number => (v.state === 'anomaly' ? 0 : v.state === 'unknown' ? 1 : v.contested.length > 0 ? 2 : 3);
-const seriesText = (v: Verdict): string => JSON.stringify([v.rule, v.signal, v.metric, v.account, v.resource, v.environment, v.window.from, v.window.to]);
+const seriesText = (v: Verdict): string => JSON.stringify([v.rule, v.signal, v.metric, v.account, v.resource, v.environment, v.resourceKind, v.window.from, v.window.to]);
 /** Newest window first, then the least favourable verdict, then by content, so that equal input in any order stays equal. */
 export const newestFirst = (a: Verdict, b: Verdict): number => compare(b.window.to, a.window.to) || severity(a) - severity(b) || compare(seriesText(a), seriesText(b)) || compare(contentText(a), contentText(b));
 const contentText = (v: Verdict): string => JSON.stringify([v.reason, v.value, v.contested, v.evidence.map((o) => o.id).sort()]);
@@ -97,7 +97,7 @@ const MAX_LAG_WINDOWS = 3;
 const MIN_LAG_MS = 3 * 3_600_000;
 
 const labelText = (labels: Observation['labels']): string => JSON.stringify(Object.entries(labels).sort(([a], [b]) => (a < b ? -1 : 1)));
-const placeOf = (r: Observation['resource']): string => JSON.stringify([r.account, r.alias, r.environment]);
+const placeOf = (r: Observation['resource']): string => JSON.stringify([r.account, r.alias, r.environment, r.kind]);
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 /** Every reading, filed once under what a rule asks for. */
 class Readings {
@@ -132,7 +132,7 @@ export function detect(observations: readonly Observation[], clock: Clock, rules
   return rules.flatMap(({ also, ...first }) => [first, ...(also ?? []).map((o) => ({ ...first, ...o }))]).flatMap((rule) => readings.resources(rule.signal).flatMap((resource) => {
     const mine = readings.series(rule, resource); const now = mine.at(-1);
     if (!now) return [];
-    let base: number | null | undefined; const earlier = (): number | null => (base === undefined ? base = usual(mine.filter((o) => o.window.to <= now.window.from), now.window, rule.history ?? 5) : base); const settle = (v: Judged): Verdict => ({ ...v, contested: readings.contested(v.evidence) });
+    let base: number | null | undefined; const earlier = (): number | null => (base === undefined ? base = usual(mine.filter((o) => o.window.to <= now.window.from), now, rule.history ?? 5, readings) : base); const settle = (v: Judged): Verdict => ({ ...v, contested: readings.contested(v.evidence) });
     const verdict = judge(rule, now, earlier, readings, clock); const others = mine.slice(0, -1).filter((o) => o.window.from === now.window.from && o.window.to === now.window.to);
     const conflicting = (other: Observation): Verdict => settle({ ...verdict, state: 'unknown', reason: 'CONFLICTING', evidence: [...verdict.evidence, other] });
     // Two answers of one instant have no newer one, so neither is believed.
@@ -150,34 +150,50 @@ export function detect(observations: readonly Observation[], clock: Clock, rules
  * about that resource becomes unknown. A record that nobody can place takes the good news from every resource.
  */
 export function detectStored(stored: Pick<Reconciled, 'observations' | 'withheld'>, clock: Clock, rules: readonly DetectionRule[] = RULES): Verdict[] {
-  const hides = (v: Verdict): boolean => stored.withheld.some(({ about }) => about === null || (about.account === v.account && about.resource === v.resource && about.window.to > v.window.from));
+  const hides = (v: Verdict): boolean => stored.withheld.some(({ about }) => about === null || (about.account === v.account && about.resource === v.resource && (about.kind === null || about.kind === v.resourceKind) && (about.environment === null || about.environment === v.environment) && about.window.to > v.window.from));
   return detect(stored.observations, clock, rules).map((v) => (v.state === 'normal' && hides(v) ? { ...v, state: 'unknown', reason: 'EVIDENCE_WITHHELD' } : v));
 }
 
 type Judged = Omit<Verdict, 'contested'>;
 /** The median of earlier windows of the same length, or null when too few are known. A window that was read twice counts once, with its newest read. */
-function usual(earlier: readonly Observation[], now: Observation['window'], needed: number): number | null {
-  const length = (w: Observation['window']): number => Date.parse(w.to) - Date.parse(w.from); const windows = new Map(earlier.map((o) => [`${o.window.from}/${o.window.to}`, o]));
-  const known = [...windows.values()].flatMap((o) => (o.value.state === 'observed' && length(o.window) === length(now) ? [o.value.value] : []));
+function usual(earlier: readonly Observation[], now: Observation, needed: number, readings: Readings): number | null {
+  const length = (w: Observation['window']): number => Date.parse(w.to) - Date.parse(w.from);
+  const windows = new Map<string, Observation[]>();
+  for (const o of earlier) {
+    if (o.unit !== now.unit || o.aggregate !== now.aggregate || length(o.window) !== length(now.window)) continue;
+    const key = `${o.window.from}/${o.window.to}`;
+    const list = windows.get(key);
+    if (!list || list[0]!.freshness.readAt < o.freshness.readAt) windows.set(key, [o]);
+    else if (list[0]!.freshness.readAt === o.freshness.readAt) list.push(o);
+  }
+  const known = [...windows.values()].flatMap((list) => {
+    const [o] = list as [Observation, ...Observation[]];
+    if (o.value.state !== 'observed' || o.completeness.state !== 'complete' || !Number.isFinite(o.value.value) || o.sampling.state !== now.sampling.state || readings.contested(list).length > 0) return [];
+    if (o.sampling.state === 'sampled' && now.sampling.state === 'sampled' && o.sampling.interval !== now.sampling.interval) return [];
+    return list.every((x) => x.id === o.id) ? [o.value.value] : [];
+  });
   return known.length < needed ? null : median(known);
 }
 function judge(rule: DetectionRule, now: Observation, baseline: () => number | null, readings: Readings, clock: Clock): Judged {
   const say = (state: Verdict['state'], reason: string, expected: number | null = null, more: Observation[] = []): Judged => ({ rule: rule.id, ruleDigest: digestOf(rule), kind: rule.kind, signal: rule.signal, metric: rule.metric, account: now.resource.account, resource: now.resource.alias, resourceKind: now.resource.kind, environment: now.resource.environment, state, reason, value: now.value.state === 'observed' ? now.value.value : now.value.lowerBound, expected, threshold: expected === null ? null : rule.kind === 'baseline' ? Math.max(expected + rule.minimum, expected * rule.threshold) : rule.kind === 'drop' ? expected * rule.threshold : Math.max(expected, rule.minimum), unit: now.unit, window: now.window, evidence: [now, ...more] });
   if (isStale(now, clock)) return say('unknown', 'STALE');
   const ended = clock.nowMs() - parseUtc(now.window.to);
+  if (ended < 0 || Date.parse(now.freshness.readAt) > clock.nowMs()) return say('unknown', 'READING_FROM_THE_FUTURE');
   if (ended > Math.max(MIN_LAG_MS, MAX_LAG_WINDOWS * (parseUtc(now.window.to) - parseUtc(now.window.from)))) return say('unknown', 'WINDOW_TOO_OLD');
   if (now.value.state === 'unknown') {
     // What was seen can already be too much. It can never be proof that all is well.
     if (rule.kind === 'limit' && now.value.lowerBound !== null && now.value.lowerBound >= Math.max(rule.threshold, rule.minimum)) return say('anomaly', 'LOWER_BOUND_OVER_LIMIT', rule.threshold);
     return say('unknown', now.value.reason.toUpperCase());
   }
+  if (now.completeness.state !== 'complete') return say('unknown', 'READING_INCOMPLETE');
+  if (!Number.isFinite(now.value.value) || now.sampling.state === 'unknown') return say('unknown', 'READING_UNUSABLE');
   const value = now.value.value;
   const thin = now.sampling.state === 'sampled' && value / now.sampling.interval < MIN_STORED;
   if (rule.kind === 'limit') return value >= Math.max(rule.threshold, rule.minimum) ? (thin ? say('unknown', 'SAMPLE_TOO_SMALL', rule.threshold) : say('anomaly', 'OVER_LIMIT', rule.threshold)) : say('normal', 'WITHIN_LIMIT', rule.threshold);
   if (rule.kind === 'share') {
     const [total, ...rest] = readings.totals(now, rule.of ?? '');
     if (total && rest.some((o) => o.value.state !== total.value.state || (o.value.state === 'observed' && total.value.state === 'observed' && o.value.value !== total.value.value))) return say('unknown', 'CONFLICTING', null, [total, ...rest]);
-    if (!total || total.value.state !== 'observed' || total.value.value === 0) return say('unknown', 'TOTAL_UNKNOWN');
+    if (!total || total.value.state !== 'observed' || total.completeness.state !== 'complete' || total.sampling.state !== now.sampling.state || (total.sampling.state === 'sampled' && now.sampling.state === 'sampled' && total.sampling.interval !== now.sampling.interval) || !Number.isFinite(total.value.value) || total.value.value <= 0) return say('unknown', 'TOTAL_UNKNOWN');
     const limit = total.value.value * rule.threshold;
     if (value < rule.minimum || value < limit) return say('normal', 'WITHIN_LIMIT', limit, [total]);
     return thin ? say('unknown', 'SAMPLE_TOO_SMALL', limit, [total]) : say('anomaly', 'SHARE_OVER_LIMIT', limit, [total]);
