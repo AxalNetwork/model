@@ -36,6 +36,7 @@ export class MlxAdapter implements ModelAdapter {
   readonly streams = true;
   readonly #o: MlxOptions;
   #worker: PythonAdapter;
+  #verified: Pick<RuntimeIdentity, 'weightsDigest' | 'configDigest' | 'templateDigest'> | null = null;
   /** Set while a process ends, and after one that did not end. */
   #ending: Promise<void> | null = null; #stuck = false;
   constructor(options: MlxOptions) {
@@ -48,15 +49,13 @@ export class MlxAdapter implements ModelAdapter {
   #fresh(): PythonAdapter { const o = this.#o; return new PythonAdapter({ backend: o.backend ?? BACKEND, timeoutMs: 3_600_000, ...(o.python ? { python: o.python } : {}), ...(o.exitMs ? { exitMs: o.exitMs } : {}), ...(o.confined ? { launch: confine(o) } : {}), env: { AXAL_MLX_MODEL: o.modelDirectory, AXAL_MLX_CONTEXT: String(o.contextTokens) } }); }
   async describe(signal: AbortSignal): Promise<RuntimeIdentity> {
     // Closed while the files are read: then this call ends too, and no model starts for it.
-    const dir = this.#o.modelDirectory, worker = this.#ready();
+    const worker = this.#ready();
     worker.catch(() => undefined);
-    let files: string[];
-    try { files = safetensorsIn(dir); } catch { throw new AxalError('ADAPTER_UNAVAILABLE', 'the model directory is missing. Nothing is downloaded'); }
     // Hash first: weights that do not match must not be loaded and run.
-    const weightsDigest = await hashWeights(files, signal);
-    const configDigest = await configDigestIn(dir, signal);
+    const initial = await this.#files(signal);
     const id = await (await worker).describe(signal);
-    return { runtime: 'mlx-lm', runtimeVersion: id.revision, weightsDigest, templateDigest: templateDigestIn(dir), contextTokens: this.#o.contextTokens, locality: 'local', configDigest };
+    this.#verified = initial;
+    return { runtime: 'mlx-lm', runtimeVersion: id.revision, contextTokens: this.#o.contextTokens, locality: 'local', ...initial };
   }
   async countTokens(messages: readonly Message[], signal: AbortSignal): Promise<number> {
     const r = await this.#call({ requestId: 'count', countOnly: true }, messages, 1, 0, 0, signal);
@@ -86,9 +85,20 @@ export class MlxAdapter implements ModelAdapter {
     worker.catch(() => undefined);
     return assertConfinement().then(() => worker);
   }
-  #call(extra: Extra, messages: readonly Message[], maxOutputTokens: number, temperatureMilli: number, seed: number, signal: AbortSignal, onText?: OnText): Promise<MlxResult> {
+  async #files(signal: AbortSignal) {
+    const dir = this.#o.modelDirectory, configDigest = await configDigestIn(dir, signal);
+    const weightsDigest = await hashWeights(safetensorsIn(dir), signal);
+    return { weightsDigest, configDigest, templateDigest: templateDigestIn(dir) };
+  }
+  async #call(extra: Extra, messages: readonly Message[], maxOutputTokens: number, temperatureMilli: number, seed: number, signal: AbortSignal, onText?: OnText): Promise<MlxResult> {
     // The shared protocol passes unknown request fields through to the backend.
     const request: InferenceRequest & Extra = { ...extra, messages, maxOutputTokens, temperatureMilli, seed };
-    return this.#ready().then((w) => w.generate(request, signal, onText));
+    const worker = await this.#ready(), pinned = this.#verified;
+    if (pinned) {
+      const current = await this.#files(signal);
+      if (current.weightsDigest !== pinned.weightsDigest || current.configDigest !== pinned.configDigest || current.templateDigest !== pinned.templateDigest) throw new AxalError('MODEL_MISMATCH', 'model files changed after runtime verification');
+    }
+    signal.throwIfAborted();
+    return worker.generate(request, signal, onText);
   }
 }

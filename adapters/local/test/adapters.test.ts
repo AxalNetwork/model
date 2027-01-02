@@ -239,7 +239,23 @@ test('everything next to the weights belongs to the identity of an MLX model, ex
   }
   assert.equal(await now(), first);
   symlinkSync(join(dir, 'absent'), join(dir, 'vocab.json')); await assert.rejects(now(), { code: 'ADAPTER_UNAVAILABLE' });
+  rmSync(join(dir, 'vocab.json'));
+  symlinkSync(join(dir, 'tokenizer.json'), join(dir, 'vocab.json')); await assert.rejects(now(), { code: 'ADAPTER_UNAVAILABLE' });
   await assert.rejects(configDigestIn(directory(t, { 'model.safetensors': 'w' }), signal), { code: 'MODEL_MISMATCH' });
+});
+
+test('MLX refuses a tokenizer or weight replacement between describe and generation', { skip }, async (t) => {
+  const dir = directory(t, { 'model.safetensors': 'weights', 'chat_template.jinja': 'T', 'stub.py': `${STUBS}\nexec(compile(open(${JSON.stringify(BACKEND)}).read(), "mlx_backend.py", "exec"))\n` });
+  const adapter = new MlxAdapter({ modelDirectory: dir, contextTokens: 10, backend: join(dir, 'stub.py') });
+  t.after(() => adapter.close());
+  await adapter.describe(signal);
+  for (const [file, original] of [['chat_template.jinja', 'T'], ['model.safetensors', 'weights']] as const) {
+    writeFileSync(join(dir, file), 'replacement');
+    await assert.rejects(adapter.countTokens(request().messages, signal), { code: 'MODEL_MISMATCH' });
+    await assert.rejects(adapter.chat(request(), signal), { code: 'MODEL_MISMATCH' });
+    writeFileSync(join(dir, file), original);
+  }
+  assert.equal((await adapter.chat(request(), signal)).text, 'w1 w2 w3 w4 w5 ');
 });
 
 test('llama.cpp: an adapter next to the weights is another model', async (t) => {
