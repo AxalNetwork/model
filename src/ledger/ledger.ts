@@ -94,6 +94,7 @@ type State = {
   taskId: string; parentTaskId: string | null; subject: Subject; budget: Budget; maxCalls: number; deadline: string; decision: Decision; closed: boolean;
   children: Map<string, { open: boolean; amount: Totals }>; reservations: Map<string, Reservation>; requestDigests: Map<string, string>; settlements: Map<string, string>;
 };
+type ProgrammeAttempt = Pick<Reservation, 'attempt' | 'currency' | 'reservedAt' | 'reservedMicros' | 'finishedAt' | 'billedMicros' | 'replacedBy' | 'state'>;
 
 const MIGRATIONS: readonly Migration[] = [{
   id: 1, name: 'events and rate cards',
@@ -472,7 +473,7 @@ export class BudgetLedger {
 
   #programmeView(terms: ProgrammeTerms): ProgrammeView {
     let billedMicros = 0, pendingMicros = 0, unresolvedMicros = 0, unresolvedAttempts = 0, providerOverageMicros = 0, carriedMicros = 0, attempts = 0, retries = 0;
-    for (const r of this.attempts()) {
+    for (const r of this.#programmeAttempts()) {
       if (r.replacedBy !== null) continue;
       const open = r.state === 'reserved' || r.state === 'unresolved';
       if (!open && r.reservedAt < terms.startsAt && (r.finishedAt ?? '') < terms.startsAt) continue;
@@ -490,6 +491,33 @@ export class BudgetLedger {
     }
     const unusedMicros = Math.max(0, terms.maxMicros - sum([billedMicros, pendingMicros, unresolvedMicros]));
     return { terms, active: this.#programmeActive(terms), billedMicros, pendingMicros, unresolvedMicros, carriedMicros, unresolvedAttempts, unusedMicros, providerOverageMicros, attempts, retries };
+  }
+
+  /** One snapshot from the same ledger transaction. Task approvals and child allocations do not affect programme totals. */
+  #programmeAttempts(): Iterable<ProgrammeAttempt> {
+    const rows = this.#db.rows(`SELECT * FROM ledger_events WHERE project = ? AND type = 'reserved'
+      UNION ALL
+      SELECT * FROM ledger_events WHERE seq IN (
+        SELECT max(seq) FROM ledger_events WHERE project = ? AND type IN ('settled', 'unresolved', 'released') GROUP BY reservation_id
+      ) ORDER BY seq`, [this.#o.project, this.#o.project]);
+    const attempts = new Map<string, ProgrammeAttempt>();
+    for (const row of rows) {
+      if (!this.#intact(row)) refuse('LEDGER_TAMPERED', `programme event ${String(row['seq'])} changed`);
+      const id = String(row['reservation_id']), at = String(row['at']);
+      const body = JSON.parse(String(row['body'])) as { request?: { attempt: number }; currency?: string; micros?: number; replacedBy?: string };
+      if (row['type'] === 'reserved') {
+        if (!body.request || !body.currency || body.micros === undefined || attempts.has(id)) return refuse('LEDGER_TAMPERED', 'invalid programme reservation');
+        attempts.set(id, { attempt: body.request.attempt, currency: body.currency, reservedAt: at, reservedMicros: body.micros, state: 'reserved', finishedAt: null, billedMicros: null, replacedBy: null });
+        continue;
+      }
+      const attempt = attempts.get(id);
+      if (!attempt) return refuse('LEDGER_TAMPERED', 'a programme outcome lacks its reservation');
+      attempt.state = row['type'] as ReservationState;
+      attempt.finishedAt = at;
+      attempt.billedMicros = attempt.state === 'settled' ? body.micros ?? null : null;
+      attempt.replacedBy = attempt.state === 'released' ? body.replacedBy ?? null : null;
+    }
+    return attempts.values();
   }
 
   #programmeFits(currency: string, micros: number): void {
