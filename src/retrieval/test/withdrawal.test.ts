@@ -55,8 +55,10 @@ test('R5 an answer is not cached after another process has purged it', async () 
     const a = await ask(Q, { ...b.options, store });
     assert.ok(purged);
     real.close(); second.close();
-    const quote = a.claims[0]!.text.split('\n')[0]!;
-    assert.ok(quote.length > 20 && !readFileSync(path).includes(quote), 'the withdrawn text is in the file again');
+    assert.equal(a.reason, 'revocation_state_unavailable');
+    assert.deepEqual([a.claims, a.leads], [[], []]);
+    const quote = doc.text.split('\n').find((line) => line.length > 20)!;
+    assert.ok(!readFileSync(path).includes(quote), 'the withdrawn text is in the file again');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 test('text is embedded only while its rights last, and a refused source does not undo the newer ledger', async () => {

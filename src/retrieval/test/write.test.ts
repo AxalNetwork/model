@@ -86,15 +86,15 @@ test('a name followed by brackets is a name', () => { assert.deepEqual([identifi
 
 test('nothing is shown after a withdrawal at a later step, whichever way the answer ends', async () => {
   const says: [string, (r: WriteRequest) => unknown][] = [['written', honest('The relay queue retries a failed delivery at most 5 times')], ['made up', honest('The relay queue retries a failed delivery at most 7 times')], ['empty', () => ({ claims: [] })], ['crash', () => { throw new Error('x'); }]];
-  for (const [name, say] of says) {
+  for (const useCache of [false, true]) for (const [name, say] of says) {
     // The withdrawal arrives after any one of the times that the ledger is asked, or the ledger stops answering there.
-    let asked = 0; { const b = build(); await write(Q, { ...b.options, ledger: () => { asked++; return b.state.ledger; }, writer: writer(say) }); }
+    let asked = 0; { const b = build(); await write(Q, { ...b.options, useCache, ledger: () => { asked++; return b.state.ledger; }, writer: writer(say) }); }
     assert.ok(asked > 4);
     for (const broken of [false, true]) for (let at = 1; at <= asked; at++) {
       const b = build();
       let n = 0; const all = [...new Set(corpus.documents.map(rights))].reduce((l, k) => withdraw(l, k), b.state.ledger);
-      const a = await write(Q, { ...b.options, useCache: false, ledger: () => { if (++n < at) return b.state.ledger; if (broken) throw new Error('down'); return all; }, writer: writer(say) });
-      assert.deepEqual([a.status, a.claims, a.leads, a.base.claims, a.base.leads, a.base.conflicts, a.base.answer], ['abstained', [], [], [], [], [], ''], `${name}, ${broken ? 'broken' : 'withdrawn'} at ${at} of ${asked}`);
+      const a = await write(Q, { ...b.options, useCache, ledger: () => { if (++n < at) return b.state.ledger; if (broken) throw new Error('down'); return all; }, writer: writer(say) });
+      assert.deepEqual([a.status, a.claims, a.leads, a.base.claims, a.base.leads, a.base.conflicts, a.base.answer], ['abstained', [], [], [], [], [], ''], `${name}, cache ${useCache}, ${broken ? 'broken' : 'withdrawn'} at ${at} of ${asked}`);
     }
   }
 });

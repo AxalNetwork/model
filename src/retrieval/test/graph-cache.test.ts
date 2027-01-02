@@ -103,3 +103,30 @@ test('questions that never had a graph stay warm, whatever graphs come and go', 
   const w = world(); await w.go(undefined, {}, PLAIN); await w.go(graphOf().graph); await w.go(graphOf({ digest: sha('c') }).graph);
   const n = w.kept; await w.go(undefined, {}, PLAIN); assert.equal(w.kept, n); assert.notEqual(POLICY, 'ask/5', 'answers kept under the older rule are not read');
 });
+
+test('a graph replaced while a cached answer is being released cannot give that answer', async () => {
+  const w = world(), g = graphOf();
+  try {
+    assert.equal((await w.go(g.graph)).status, 'answered');
+    const before = g.state.reads;
+    let reads = 0;
+    await assert.rejects(w.go(g.graph, { ledger: () => {
+      if (++reads === 2) g.state.info['digest'] = sha('c');
+      return w.state.ledger;
+    } }), /changed while/);
+    assert.equal(g.state.reads, before, 'a hit checks identity without searching the graph');
+  } finally { w.store.close(); }
+});
+
+test('the cache epoch changes as a live observation becomes eligible and ages out', () => {
+  const b = build();
+  try {
+    const live = corpus.documents.find((d) => d.lane === 'live')!;
+    const seen = Date.parse(live.observedAt ?? '2026-01-15T11:58:00Z');
+    const base = { reader, commit: corpus.commit, ledger: [], liveMaxAgeMs: 5000 };
+    const key = (n: number) => b.store.cacheKey('known test question', { ...base, now: new Date(n).toISOString() }, {});
+    assert.notEqual(key(seen - 1), key(seen));
+    assert.equal(key(seen), key(seen + 5000));
+    assert.notEqual(key(seen + 5000), key(seen + 5001));
+  } finally { b.store.close(); }
+});

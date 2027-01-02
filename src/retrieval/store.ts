@@ -1,3 +1,4 @@
+import { systemClock, type Clock } from '#shared';
 import { canonicalJson, digestOf, sha256, utcMs, type Chunk, type Locator, ledgerHead, verifyLedger, type LedgerEntry, evaluateRights, isRevoked, type RightsDecision, PDF_PARSER, type HeldPage } from '../intake/index.ts';
 import { RetrievalError } from './error.ts';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
@@ -49,8 +50,8 @@ const within = (w: Where, s: Row) => { const id = s.source_id as string; return 
  * How much the answer cache may hold. `bytes` counts the kept answers as UTF-8, not the file. `largest` is the size above which one answer is never kept.
  * With `entries` or `bytes` at zero nothing is kept.
  */
-export type AnswerBudget = { entries: number; bytes: number; largest: number };
-export const ANSWER_BUDGET: Readonly<AnswerBudget> = { entries: 2_000, bytes: 16 * 1024 * 1024, largest: 256 * 1024 };
+export type AnswerBudget = { entries: number; bytes: number; largest: number; ttlMs: number };
+export const ANSWER_BUDGET: Readonly<AnswerBudget> = { entries: 2_000, bytes: 16 * 1024 * 1024, largest: 256 * 1024, ttlMs: 86_400_000 };
 
 /** SQLITE_BUSY. */
 const BUSY = 5;
@@ -64,14 +65,23 @@ const RELATED = 0.4;
 export class EvidenceStore {
   readonly #db: DatabaseSync;
   readonly #lanes: readonly Lane[] | null; readonly #readOnly: boolean; readonly #budget: AnswerBudget;
+  readonly #clock: Clock;
+  readonly #retentionTable: boolean;
 
   /** `lanes` keeps a file to its own kind of source. A read-only store must exist already, and caches no answers. */
-  constructor(path: string, o: { lanes?: readonly Lane[]; readOnly?: boolean; answers?: Partial<AnswerBudget> } = {}) {
+  constructor(path: string, o: { lanes?: readonly Lane[]; readOnly?: boolean; answers?: Partial<AnswerBudget>; clock?: Clock } = {}) {
     this.#budget = { ...ANSWER_BUDGET, ...o.answers };
     if (Object.values(this.#budget).some((n) => !Number.isSafeInteger(n) || n < 0)) throw new RetrievalError('an answer budget is a whole number, zero or more');
+    this.#clock = o.clock ?? systemClock;
     this.#lanes = o.lanes ?? null; this.#readOnly = o.readOnly ?? false;
     this.#db = new DatabaseSync(path, { readOnly: this.#readOnly });
-    if (this.#readOnly) { this.#db.exec(TEMP); if (this.#meta('schema') !== SCHEMA) throw new RetrievalError('evidence index has another schema version'); return; }
+    if (this.#readOnly) {
+      this.#db.exec(TEMP);
+      if (this.#meta('schema') !== SCHEMA) throw new RetrievalError('evidence index has another schema version');
+      this.#retentionTable = !!this.#db.prepare("SELECT 1 FROM sqlite_master WHERE name='answer_retention'").get();
+      return;
+    }
+    this.#retentionTable = true;
     // secure_delete overwrites removed content, so a revoked passage does not linger in free pages.
     this.#db.exec(`PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; PRAGMA foreign_keys=ON;
       CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
@@ -87,6 +97,10 @@ export class EvidenceStore {
       CREATE TABLE IF NOT EXISTS answer_source(key TEXT NOT NULL REFERENCES answer(key) ON DELETE CASCADE, rights_key TEXT NOT NULL, PRIMARY KEY(key, rights_key)) STRICT;
       -- The order and size of the kept answers. The triggers keep the totals, also for rows that go with their answer, so no insert has to count.
       CREATE TABLE IF NOT EXISTS answer_order(seq INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL UNIQUE REFERENCES answer(key) ON DELETE CASCADE, bytes INTEGER NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS answer_retention(key TEXT PRIMARY KEY REFERENCES answer(key) ON DELETE CASCADE,
+        stored_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, CHECK (stored_at < expires_at)) STRICT;
+      CREATE INDEX IF NOT EXISTS answer_expiry ON answer_retention(expires_at);
+      CREATE INDEX IF NOT EXISTS answer_stored ON answer_retention(stored_at);
       CREATE TABLE IF NOT EXISTS answer_total(id INTEGER PRIMARY KEY CHECK(id=1), entries INTEGER NOT NULL, bytes INTEGER NOT NULL) STRICT;
       INSERT OR IGNORE INTO answer_total VALUES(1, 0, 0);
       CREATE TRIGGER IF NOT EXISTS answer_in AFTER INSERT ON answer_order BEGIN UPDATE answer_total SET entries=entries+1, bytes=bytes+new.bytes; END;
@@ -102,7 +116,12 @@ export class EvidenceStore {
     else if (v !== SCHEMA) throw new RetrievalError('evidence index has another schema version');
     // Answers kept by a version without a limit have no place in the order. They are only a cache, so all of it starts again.
     if (this.cachedAnswers !== this.#db.prepare('SELECT count(*) n FROM answer_order').get()!.n) this.#tx(() => this.#db.exec('DELETE FROM answer'));
-    if (this.#over(0, 0)) this.#tx(() => this.#trim(0, 0));
+    this.#tx(() => {
+      // Older binaries may leave rows without retention metadata on an otherwise compatible index.
+      this.#db.exec('DELETE FROM answer WHERE key NOT IN (SELECT key FROM answer_retention)');
+      this.#expire(this.#clock.nowMs());
+      if (this.#over(0, 0)) this.#trim(0, 0);
+    });
   }
   close() { this.#db.close(); }
   /** These two are asked for every source of every search, so they are prepared once. They keep no result. */
@@ -577,8 +596,9 @@ export class EvidenceStore {
   }
 
   cacheKey(question: string, f: Filter, extra: unknown): string {
-    const { now, ledger, ...rest } = f;
-    return digestOf({ question, ...rest, extra, quotes: QUOTES, head: ledgerHead(ledger), generation: this.generation, rights: this.#turns(utcMs(now)) });
+    const { now, ledger, ...rest } = f, at = utcMs(now);
+    this.assertCurrent(ledger);
+    return digestOf({ question, ...rest, extra, quotes: QUOTES, head: ledgerHead(ledger), generation: this.generation, rights: this.#turns(at), live: this.#liveTurns(f, at) });
   }
   #turning: { generation: number; at: number[] } | null = null;
   /**
@@ -591,7 +611,20 @@ export class EvidenceStore {
       const at = this.#db.prepare("SELECT json_extract(json,'$.decidedAt') a, json_extract(json,'$.expiresAt') b FROM decision").all().flatMap((r) => [r.a, r.b]).flatMap((t) => { try { return [utcMs(t as string)]; } catch { return []; } });
       this.#turning = { generation, at: at.sort((x, y) => x - y) };
     }
-    const { at } = this.#turning;
+    return this.#passed(this.#turning.at, now);
+  }
+  #observations: { generation: number; at: number[] } | null = null;
+  #liveTurns(f: Filter, now: number): readonly [number, number] | null {
+    if (!f.reader.lanes.includes('live') || (f.where?.lanes && !f.where.lanes.includes('live'))) return null;
+    const generation = this.generation;
+    if (this.#observations?.generation !== generation) {
+      const at = this.#db.prepare("SELECT observed_at FROM source WHERE lane='live'").all().map((r) => utcMs(r.observed_at as string)).sort((a, b) => a - b);
+      this.#observations = { generation, at };
+    }
+    const { at } = this.#observations, age = f.liveMaxAgeMs ?? 0;
+    return [this.#passed(at, now), this.#passed(at, now - age - 1)];
+  }
+  #passed(at: number[], now: number): number {
     let low = 0, high = at.length;
     while (low < high) { const mid = (low + high) >> 1; if (at[mid]! <= now) low = mid + 1; else high = mid; }
     return low;
@@ -602,18 +635,37 @@ export class EvidenceStore {
   #over(entries: number, bytes: number): boolean { const t = this.#db.prepare('SELECT entries, bytes FROM answer_total').get() as { entries: number; bytes: number }; return t.entries + entries > this.#budget.entries || t.bytes + bytes > this.#budget.bytes; }
   /** Makes room for one more answer. The one written longest ago goes first, and no two have the same place. */
   #trim(entries: number, bytes: number): void { const oldest = this.#db.prepare('DELETE FROM answer WHERE key=(SELECT key FROM answer_order ORDER BY seq LIMIT 1)'); while (this.#over(entries, bytes) && oldest.run().changes); }
-  cached(key: string): unknown { const r = this.#db.prepare('SELECT json FROM answer WHERE key=?').get(key); return r ? JSON.parse(r.json as string) : undefined; }
+  #expire(now: number): number {
+    return Number(this.#db.prepare('DELETE FROM answer WHERE key IN (SELECT key FROM answer_retention WHERE expires_at<=? OR stored_at<=?)').run(now, now - this.#budget.ttlMs).changes);
+  }
+  /** Evicts past-due rows in a quiet store even if no new questions are written. */
+  sweepAnswers(): number { return this.#readOnly ? 0 : this.#tx(() => this.#expire(this.#clock.nowMs())); }
+  #kept(key: string, value: boolean): Row | undefined {
+    if (!this.#retentionTable || !this.#budget.entries || !this.#budget.bytes || !this.#budget.ttlMs) return undefined;
+    const at = this.#clock.nowMs();
+    return this.#db.prepare(`SELECT ${value ? 'json' : '1'} FROM answer JOIN answer_retention USING(key)
+      WHERE key=? AND stored_at<=? AND expires_at>? AND stored_at>?`).get(key, at, at, at - this.#budget.ttlMs);
+  }
+  cacheFresh(key: string): boolean { return !!this.#kept(key, false); }
+  cached(key: string): unknown {
+    const r = this.#kept(key, true);
+    if (!r) return undefined;
+    try { return JSON.parse(r.json as string); } catch { return undefined; }
+  }
   /** `generation` is the one the answer was made from. If a purge or a change came in between, nothing is kept. */
   cache(key: string, value: unknown, rightsKeys: string[], generation: number): void {
-    if (this.#readOnly || !this.#budget.entries || !this.#budget.bytes) return;
+    if (this.#readOnly || !this.#budget.entries || !this.#budget.bytes || !this.#budget.ttlMs) return;
     const json = canonicalJson(value), size = Buffer.byteLength(json);
     const put = () => {
       if (this.generation !== generation) return;
+      const at = this.#clock.nowMs();
+      this.#expire(at);
       // What stood here did not pass its checks any more, or the question would not have been asked again.
       this.#db.prepare('DELETE FROM answer WHERE key=?').run(key);
       if (size > Math.min(this.#budget.largest, this.#budget.bytes)) return;
       this.#trim(1, size);
       this.#db.prepare('INSERT INTO answer VALUES(?,?)').run(key, json); this.#db.prepare('INSERT INTO answer_order(key, bytes) VALUES(?,?)').run(key, size);
+      this.#db.prepare('INSERT INTO answer_retention VALUES(?,?,?)').run(key, at, at + this.#budget.ttlMs);
       for (const k of new Set(rightsKeys)) this.#db.prepare('INSERT INTO answer_source VALUES(?,?)').run(key, k);
     };
     // Another process may be writing. The answer is right without being kept, so nobody waits for that.
