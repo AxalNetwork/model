@@ -5,6 +5,7 @@
  * It holds no labels and no registry. What it writes says what happened, and permits nothing: the gateway refuses this model
  * before and after. The grader is another program for another person (`grading.ts`).
  */
+import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { AxalError, digestOf, nowUtc, openDatabase, parseUtc, type Clock, type Database, type Sha256Digest } from '#shared';
 import type { PolicyEngine, Signer } from '../../../security/index.ts';
@@ -25,7 +26,7 @@ import { RunJournal, type RunRow } from './journal.ts';
 import { RULED_OUT, sealReceipt, type Counts, type RunReceipt, type SignedReceipt } from './receipt.ts';
 import type { HostRuntime } from './runtime.ts';
 
-export type HostOptions = { home: string; repository: string; clock: Clock; runtime: HostRuntime; revision: () => Revision; /** For tests. */ read?: SourceReader };
+export type HostOptions = { home: string; repository: string; clock: Clock; runtime: HostRuntime; revision: () => Revision; /** For tests. */ read?: SourceReader; testMemoryHome?: string };
 export type Finding = { step: string; ready: boolean; code: string | null; needs: string | null };
 export type Readiness = { origin: 'synthetic' | 'measured'; findings: Finding[]; /** Which runs could start now. */ runnable: Purpose[]; grants: 'nothing' };
 
@@ -96,7 +97,17 @@ export class FirstRunHost {
   #memory(l: Loaded): { memory: HostMemory; close(): void } {
     const capacityBytes = this.#o.runtime.modelBytesAllowed(l.totalBytes);
     if (capacityBytes === null) throw new AxalError('MEMORY_UNKNOWN', 'nobody knows how much memory a model may use');
-    const db = openDatabase(join(this.#home.path, 'memory.db'), { clock: this.#o.clock }), machine = this.#o.runtime.processes;
+    let folder = this.#home.path;
+    if (this.#o.runtime.origin === 'measured' || this.#o.testMemoryHome) {
+      if (this.#home.names().some((name) => /^memory\.db(?:-|$)/.test(name))) throw new AxalError('HOST_ACCOUNT_LEGACY', 'verify that legacy runtimes have ended and archive the per-run memory account');
+      const location = this.#o.testMemoryHome ?? (process.platform === 'darwin' ? '/private/var/db/axal-model' : '/var/lib/axal-model');
+      try { folder = new PrivateFolder(location, this.#o.repository).path; } catch { throw new AxalError('HOST_ACCOUNT_REQUIRED', 'provision the private shared host memory directory before running a model'); }
+    }
+    for (const name of ['memory.db', 'memory.db-wal', 'memory.db-shm', 'memory.db-journal']) {
+      const s = lstatSync(join(folder, name), { throwIfNoEntry: false });
+      if (s && (!s.isFile() || s.uid !== process.getuid?.() || (s.mode & 0o077) !== 0 || s.nlink !== 1)) throw new AxalError('PLACE_REFUSED', 'the memory account and its journals must be private regular files');
+    }
+    const db = openDatabase(join(folder, 'memory.db'), { clock: this.#o.clock }), machine = this.#o.runtime.processes;
     try { return { memory: new HostMemory(db, { hostId: l.settings.hostId, capacityBytes, clock: this.#o.clock, ...(machine ? { machine } : {}) }), close: () => { db.close(); } }; } catch (e) { db.close(); throw e; }
   }
   #read(l: Loaded): SourceReader { return this.#o.read ?? gitReader(l.settings.source); }
@@ -179,7 +190,7 @@ export class FirstRunHost {
     const authority = this.#approve(purpose, approval, plan.scope); stop(authority.refusal(), 'the approval does not hold');
     if (signal.aborted) throw new AxalError('CANCELLED', 'stopped before it began');
     const confinement = l.settings.confined === true ? await runtime.confinement() : null;
-    const m = this.#memory(l), adapter = runtime.adapter(l.config, { confined: l.settings.confined === true }), taskId = approval.task.id, startedAt = nowUtc(clock);
+    const adapter = runtime.adapter(l.config, { confined: l.settings.confined === true }), m = this.#memory(l), taskId = approval.task.id, startedAt = nowUtc(clock);
     // Also while the model works, a withdrawal ends the run at once and not after the next answer.
     const own = new AbortController(), either = AbortSignal.any([signal, own.signal]); let stoppedBy: string | null = null;
     const still = (): string | null => { try { return authority.refusal() ?? this.#rights(l) ?? this.#sealed(plan.candidate, l, { taskId, startedAt }); } catch (e) { return codeOf(e); } };
@@ -191,14 +202,17 @@ export class FirstRunHost {
         this.#keep(taskId, l, approval, plan.candidate?.binding ? profileDigest(plan.candidate.binding.profile) : null);
         unwatch = every(() => { const why = still(); if (why && !stoppedBy) { stoppedBy = why; own.abort(); } });
         done = purpose === 'candidate' ? await this.#ask(l, plan, authority, adapter, confinement, either) : await this.#measure(l, approval, adapter, either);
-        // Written while the computer is still reserved, so that nothing else can push the result out of memory first.
-        this.#home.write(`runs/${taskId}/result.json`, done.result);
       });
     } catch (e) { if (!began) throw e; broken = codeOf(e); } finally { unwatch(); m.close(); }
-    const ended = signal.aborted ? 'CANCELLED' : stoppedBy ?? still(), d = done as { counts: Counts; known: number; unknown: number; result: { digest: Sha256Digest } } | null;
+    const d = done as { counts: Counts; known: number; unknown: number; result: { digest: Sha256Digest } } | null;
     let filesAfter: RunReceipt['filesAfter'] = 'not_checked';
     if (!signal.aborted) try { const after = await runtime.check(l.settings.request, AbortSignal.timeout(3_600_000)), files = after.report.steps.find((s) => s.step === 'files'), config = (c: RunConfig | null): string | null => c?.subjects[0]?.configDigest ?? null; filesAfter = files?.ready ? (config(after.config) === config(l.config) ? 'same' : 'changed') : !files || files.code === 'FILES_NOT_CHECKED' ? 'not_checked' : 'changed'; } catch { /* Not checked. */ }
-    const found = d && !broken ? { counts: d.counts, cost: { currency: 'USD' as const, knownMicros: d.known, unknown: d.unknown, maxMicros: plan.scope.maxCostMicros }, resultDigest: d.result.digest } : { ...this.#fromLedger(taskId, plan.planned, plan.scope.maxCostMicros), resultDigest: null };
+    const ended = signal.aborted ? 'CANCELLED' : stoppedBy ?? still();
+    let released = false;
+    if (d && !broken && !ended && filesAfter === 'same') {
+      try { this.#home.write(`runs/${taskId}/result.json`, d.result); released = true; } catch (error) { broken = codeOf(error); }
+    }
+    const found = d && !broken ? { counts: d.counts, cost: { currency: 'USD' as const, knownMicros: d.known, unknown: d.unknown, maxMicros: plan.scope.maxCostMicros }, resultDigest: released ? d.result.digest : null } : { ...this.#fromLedger(taskId, plan.planned, plan.scope.maxCostMicros), resultDigest: null };
     // A run counts as finished only when its files were looked at again and are the same.
     const code = broken ?? (filesAfter === 'changed' ? 'FILES_CHANGED' : ended ?? (filesAfter === 'same' ? null : 'FILES_NOT_CHECKED'));
     return this.#finish(taskId, { ...this.#facts(purpose, l, plan, authority.reference, confinement), ...found, state: broken || filesAfter === 'changed' ? 'broken' : ended ? 'stopped' : filesAfter === 'same' ? 'finished' : 'broken', code, codes: d && !broken ? codesOf(d.result) : {}, filesAfter, startedAt, finishedAt: nowUtc(clock) });
@@ -296,6 +310,7 @@ export class FirstRunHost {
     if (this.#home.has(folder)) throw new AxalError('FILE_EXISTS', 'this run was handed over already');
     const signed = this.#home.json(from('receipt')) as SignedReceipt, approval = readSigned(this.#home, from('approval'), 'approval'), rights = readSigned(this.#home, from('rights'), 'rights');
     if (signed.receipt.digest !== row.receipt) throw new AxalError('RECEIPT_CHANGED', 'the receipt is not the one that was written down');
+    if (signed.receipt.state !== 'finished' || signed.receipt.resultDigest === null) throw new AxalError('RUN_UNFINISHED', 'only a finished run can be handed to the grader');
     if (approval.task.id !== taskId) throw new AxalError('APPROVAL_MISSING', 'this is the approval of another run');
     if (rights.decision.id !== signed.receipt.rightsDecisionId) throw new AxalError('RIGHTS_CHANGED', 'this is the rights decision of another run');
     // Built under another name, so a folder with the right name is always whole. What an interrupted attempt left is made again.

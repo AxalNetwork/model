@@ -11,7 +11,7 @@ import { statementDigest, type QualificationDecision, type ReadinessInput, type 
 import { withdrawnAuthority } from '../../security/index.ts';
 import { directoryDocument, POLICY, PROJECT, World } from '../../security/testing.ts';
 import { decision as budgetDecision, task } from '#test-support/records';
-import { InferenceGateway, SyntheticModel, type GatewayRequest, type ModelRegistry, type SyntheticReply } from '../../src/inference/index.ts';
+import { HostMemory, InferenceGateway, SyntheticModel, type GatewayRequest, type ModelRegistry, type SyntheticReply } from '../../src/inference/index.ts';
 import { card } from '../../src/inference/test/support.ts';
 import { BudgetLedger } from '../../src/ledger/index.ts';
 import { createSnapshot, ModelAdmission, restoreSnapshot, STATE_FILE, type ModelEvidence } from '../../src/operations/index.ts';
@@ -226,7 +226,8 @@ function served(reply: (x: { a: AdmissionWorld; m: ModelAdmission }) => Syntheti
   const t = task({ taskId: deriveId('task', 'admission'), budget: { currency: 'USD', maxCostMicros: 1_000_000, maxInputTokens: 100_000, maxOutputTokens: 10_000, maxWallMs: 1_000_000, maxAttempts: 3 } });
   ledger.open({ task: t, maxCalls: 10, decision: budgetDecision({ taskId: t.id, id: deriveId('dec', 'admission'), decisionType: 'budget', subject: linkTo('subject', t), actions: ['budget.reserve'] }) });
   const model = new SyntheticModel(a.entry, () => reply(x));
-  const gateway = new InferenceGateway({ policyVersion: POLICY, clock: a.w.clock, registry: m.registry, ledger, authorizer: { authorize: () => ({ allowed: true, reason: 'fixture', humanReviewed: false }), rightsValid: () => true }, adapters: new Map([[a.entry.id, model]]), hardwareProfile: TIER, capacityBytes: 100 });
+  const host = new HostMemory(openDatabase(':memory:', { clock: a.w.clock }), { hostId: 'admission-fixture', capacityBytes: 100, clock: a.w.clock });
+  const gateway = new InferenceGateway({ policyVersion: POLICY, clock: a.w.clock, registry: m.registry, ledger, authorizer: { authorize: () => ({ allowed: true, reason: 'fixture', humanReviewed: false }), rightsValid: () => true }, adapters: new Map([[a.entry.id, model]]), hardwareProfile: TIER, capacityBytes: 100, host });
   let n = 0;
   const run = (over: Partial<GatewayRequest> = {}) => gateway.run({
     requestId: `req-${n += 1}`, taskId: t.id, taskDigest: t.digest as Sha256Digest, idempotencyKey: `admission:request:${n}`, attempt: 1, capability: 'reason', taskClass: 'planning', specialty: 'codebase_reasoning', sensitivity: 'internal', riskTier: 'low', minAcceptedPpm: 900_000, wallMs: 5000,

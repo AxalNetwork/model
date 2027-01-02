@@ -187,23 +187,27 @@ export class InferenceGateway {
     state.route = decision;
     if (decision.modelId === null) return stop('refused', 'NO_ELIGIBLE_MODEL', decision.reason);
     const { entry, digest: modelDigest } = this.#o.registry.get(decision.modelId)!;
+    if (entry.locality === 'local' && !this.#o.host) return stop('refused', 'HOST_ACCOUNT_REQUIRED', 'a measured local model needs a shared host memory account');
     // Reported, not routed around. Another model, above all a hosted one, answers only when the caller excludes this one.
     if (!this.#health.healthy(entry.id)) return stop('refused', 'MODEL_UNHEALTHY', 'the runtime of the chosen model keeps failing', true);
     const adapter = this.#o.adapters.get(entry.id)!;
     const inputDigest = digestOf({ messages, images: images.map((i) => i.digest), other: input.kind === 'chat' ? { output: canonicalize(input.output), maxOutputTokens, temperatureMilli: input.temperatureMilli, seed: input.seed } : canonicalize(input) });
     if (entry.locality === 'hosted' && this.#o.hosted!.approve({ taskId: r.taskId, payloadDigest: inputDigest, modelId: entry.id, maxMicros: decision.expectedMicros! }) !== true) return stop('refused', 'HOSTED_DISABLED', 'this exact payload is not approved for a hosted model');
-    const recheck = (when: string): void => { if (access.stillValid && access.stillValid() !== true) throw new AxalError('NOT_AUTHORIZED', `the permission ended before ${when}`); };
-    // Loading weights and generating can take minutes, so everything that can be withdrawn is asked again before the work and before its answer counts.
+    const recheck = (when: string): void => {
+      limit.throwIfAborted();
+      let permitted = true;
+      try { if (access.stillValid) permitted = access.stillValid() === true; } catch { permitted = false; }
+      if (!permitted) throw new AxalError('NOT_AUTHORIZED', `the permission ended or could not be verified before ${when}`);
+      if (!this.#rightsValid(entry)) throw new AxalError('RIGHTS_MISSING', `the right to run this model ended before ${when}`);
+      const now = nowUtc(this.#o.clock);
+      if (entry.license.expiresAt !== null && entry.license.expiresAt <= now) throw new AxalError('RIGHTS_EXPIRED', `the license ended before ${when}`);
+      if (qualificationRefusals(this.#o.registry.latest(entry.id, r.taskClass, this.#o.hardwareProfile, r.specialty), modelDigest, now, r.minAcceptedPpm).length) throw new AxalError('UNQUALIFIED', `the model lost its qualification before ${when}`);
+    };
     const stillAllowed = async (when: string): Promise<void> => {
       if (evidence.used.length) {
         const again = await this.#evidence(r, limit);
         if (digestOf(again) !== digestOf(evidence)) throw new AxalError('EVIDENCE_REFUSED', `the evidence changed before ${when}`);
       }
-      limit.throwIfAborted();
-      if (!this.#rightsValid(entry)) throw new AxalError('RIGHTS_MISSING', `the right to run this model ended before ${when}`);
-      const now = nowUtc(this.#o.clock);
-      if (entry.license.expiresAt !== null && entry.license.expiresAt <= now) throw new AxalError('RIGHTS_EXPIRED', `the license ended before ${when}`);
-      if (qualificationRefusals(this.#o.registry.latest(entry.id, r.taskClass, this.#o.hardwareProfile, r.specialty), modelDigest, now, r.minAcceptedPpm).length) throw new AxalError('UNQUALIFIED', `the model lost its qualification before ${when}`);
       recheck(when);
     };
     if (limit.aborted) return stop('refused', timeout.aborted ? 'TIMEOUT' : 'CANCELLED', 'stopped before any work');
@@ -250,7 +254,14 @@ export class InferenceGateway {
           const chat: ChatRequest = { requestId: r.requestId, messages, images, maxOutputTokens, temperatureMilli: input.temperatureMilli, seed: input.seed, reasoning: r.capability === 'reason', jsonSchema: expected!.schema };
           await stillAllowed(START);
           ran = true;
-          const c = checkResult(await adapter.chat(chat, limit, onText && !evidence.used.length ? relay(onText, limit, () => access.stillValid?.() !== false && this.#rightsValid(entry)) : undefined));
+          let streaming = true;
+          const send = onText && !evidence.used.length ? relay(onText, limit, () => {
+            if (!streaming) return false;
+            recheck('streaming a chunk');
+            return true;
+          }) : undefined;
+          const result = await adapter.chat(chat, limit, send).finally(() => { streaming = false; });
+          const c = checkResult(result);
           const base = { finishReason: c.finishReason, usage: c.usage, ttft: c.timeToFirstTokenMs, peak: c.peakMemoryBytes };
           try { return { ...base, output: expected!.parse(c), error: null }; } catch (e) { if (!(e instanceof AxalError)) throw e; return { ...base, output: { kind: 'text', text: '' }, error: e }; }
         }
@@ -287,6 +298,13 @@ export class InferenceGateway {
         throw error;
       }
       this.#health.worked(entry.id);
+      if (!answer.error) {
+        try { recheck('releasing the answer'); } catch (error) {
+          if (limit.aborted) answer.error = new AxalError(timeout.aborted ? 'TIMEOUT' : 'CANCELLED', 'stopped before the answer was released');
+          else if (error instanceof AxalError) answer.error = error;
+          else throw error;
+        }
+      }
       const outcome = answer.error ? 'failed' : 'succeeded';
       const { wallMs, evidenceDigest } = settle(answer.usage, outcome, answer.error ? { code: answer.error.code } : { output: digestOf(answer.output) });
       if (answer.error) throw answer.error;

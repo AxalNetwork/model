@@ -30,7 +30,7 @@ checks what the files say. It cannot see whether one person plays two parts.
 
 ## Prepare the computer
 
-1. Make a folder outside every repository, with mode 700 and files with mode 600. The model files go into another folder.
+1. Make a run folder outside every repository, with mode 700 and files with mode 600. Store the model files in a separate folder. A machine administrator creates one private memory directory for the designated service account. On macOS use `/private/var/db/axal-model`. On Linux use `/var/lib/axal-model`. Use mode 700 and a local disk. Every gateway for the host must share `memory.db` from this directory. When upgrading from a per-run `memory.db`, stop the old host and confirm every resident runtime has ended before archiving the old database and journaling files. `HOST_ACCOUNT_LEGACY` prevents starting with per-run state still present.
 2. Put these files into it. All others are refused.
 
 | File | Content |
@@ -187,7 +187,7 @@ npm run first-run -- runtime-ended --id <n> --by human:<you> --home <folder>
 
 ## Grade
 
-The operator collects a finished run. The folder `handover/<id>` holds the questions and answers, so hand it over privately.
+The operator collects a finished run. The folder `handover/<id>` holds the questions and answers, so hand it over privately. The host checks authority again after final file verification. Interrupted runs, lost authority, changed files and an unconfirmed managed shutdown leave receipt and cost evidence. Candidate output is released only after these checks pass.
 It has the approval, rights and gates that the run began with, from `runs/<id>/`, also when newer ones have replaced them. If the command was interrupted, give it again.
 
 ```bash
@@ -265,6 +265,8 @@ Grading trusts only the keys in the folder of the grader. It checks the receipt,
 | `EFFECTS_NOT_OBSERVED` | The runtime was not confined, and nobody watched it. For MLX-LM set `"confined": true` |
 | `INDEPENDENT_REVIEW_MISSING` | Expected. It stays open until somebody else reviews |
 | `RECEIPT_CHANGED`, `RECEIPT_NOT_VERIFIED`, `RECEIPT_OF_ANOTHER_RUN`, `RESULT_CHANGED` | The hand-over is not what the host wrote. Do not grade it. Ask for it again and keep both |
-| `RUN_NOT_FINISHED`, `RUNS_INCOMPLETE`, `RUN_UNKNOWN` | Only a finished run is graded. A stopped one stays as a record |
+| `RUN_UNFINISHED`, `RUN_NOT_FINISHED`, `RUNS_INCOMPLETE`, `RUN_UNKNOWN` | Handover and grading require a finished run and a result digest |
+| `RUNTIME_NOT_ENDED` | The runtime did not confirm shutdown. The host stays reserved until recovery |
+| `HOST_ACCOUNT_REQUIRED`, `HOST_ACCOUNT_LEGACY` | Provision the shared account or reconcile the old per-run ledger first |
 | `NOT_INDEPENDENT` | The one who ran the model may not grade it |
 | `ACCOUNT_MISSING` | Nothing was reserved for this run, so nothing was spent |

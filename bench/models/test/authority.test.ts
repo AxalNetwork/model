@@ -191,14 +191,13 @@ test('a budget that is too small refuses the cell and never calls the model', as
 test('an unverified report cannot be relabelled, and a verified one cannot be edited', async () => {
   const h = host(); const approval = h.sign();
   const relabel = (r: BenchReport, over: object): BenchReport => { const { digest: _, ...body } = { ...structuredClone(r), ...over }; return { ...body, digest: digestOf(body) } as BenchReport; };
-  const unsigned = await runBenchmark(await openRun(h.config, { ...h.base, db: openDatabase(':memory:', { clock: h.w.clock }), sample: () => ({ totalBytes: 64 * GB, availableBytes: 39 * GB, swapUsedBytes: 0, milliwatts: 1000 }) }, new AbortController().signal));
-  assert.equal(unsigned.authorization, 'operator_statement');
+  await assert.rejects(openRun(h.config, { ...h.base, machine: { ...h.base.machine, adapterFor: () => assert.fail('an unsigned run must never make an adapter') } }, new AbortController().signal), { code: 'AUTHORIZATION_NOT_VERIFIED' });
   const reasons = (r: BenchReport): string[] => assess(r, r.summary[0]!, { rounds: 2, headroomPpm: 1 }, h.confirm(approval));
-  assert.deepEqual(reasons(unsigned), ['AUTHORIZATION_NOT_VERIFIED']);
-  assert.deepEqual(reasons(relabel(unsigned, { authorization: 'verified' })), ['AUTHORIZATION_NOT_VERIFIED']);
   const signed = await runBenchmark(await h.open(approval));
   assert.deepEqual(reasons(signed), []);
-  assert.deepEqual(reasons(relabel(unsigned, { authorization: 'verified', verification: signed.verification })), ['NOT_IN_LEDGER'], 'even with the reference of a real approval');
+  const legacy = relabel(signed, { authorization: 'operator_statement', verification: null });
+  assert.deepEqual(reasons(legacy), ['AUTHORIZATION_NOT_VERIFIED']);
+  assert.deepEqual(reasons(relabel(legacy, { authorization: 'verified' })), ['AUTHORIZATION_NOT_VERIFIED']);
   assert.deepEqual(reasons(relabel(signed, { cells: signed.cells.map((c, i) => (i ? c : { ...c, wallMs: 1 })) })), ['NOT_IN_LEDGER']);
   assert.deepEqual(reasons(relabel(signed, { observations: signed.observations.map((x) => ({ ...x, correct: true, totalMs: 1 })) })), ['NOT_IN_LEDGER']);
   assert.deepEqual(reasons(relabel(signed, { startedAt: h.w.now(-HOUR) })), ['NOT_YET_VALID']);

@@ -31,15 +31,8 @@
    a claim of its uploader. Then put the pinned files on the machine. Nothing in this repository downloads
    them.
 3. **Write a configuration outside Git**, because it contains local paths. See below.
-4. **Run it.** The harness hashes the files first and refuses files or chat templates that differ from
-   the catalogue.
-
-   ```bash
-   node bench/models/run.ts --config "$HOME/axal-bench/run.json" > "$HOME/axal-bench/report.json"
-   ```
-
-5. **Give the report to somebody else for review.** `assessment` lists what is missing. An empty list
-   only means that the configuration can go to the comparison in #24.
+4. **Prepare the signed run.** Follow the supervised host guide to set up the private state, verify the runtime, check exact artifact files and obtain signed rights and run approvals. [First-run host guide](../operations/first-run.md)
+5. **Give the signed receipt and report to the independent reviewer.** The receipt records the measured host and run. Admission requires separate evidence and approval. [Model admission](../operations/admission.md)
 
 ```json
 {
@@ -61,10 +54,7 @@ Power needs administrator rights on macOS. Write `powermetrics` output to a file
 
 ## Approval that counts (#129)
 
-The command line above has no way to verify a signature, so its reports are for your own information. For
-a report that counts, the program that holds the policy engine of #4 calls `openRun` from
-`bench/models/run.ts` with its engine, the signed approval and `gitRevision`. No such host program is set
-up yet. A flag or a field in the configuration cannot replace it.
+`npm run first-run` verifies the signed rights and approval with the host's policy engine and checks the clean Git revision. The standalone benchmark CLI supports synthetic runs and scope preflight. It rejects `--config` with `AUTHORIZATION_NOT_VERIFIED`.
 
 **1. Look at what has to be signed.** This starts no runtime and reads no weights:
 

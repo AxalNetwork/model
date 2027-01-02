@@ -32,9 +32,7 @@ node bench/qualification/prepare.ts --request request.json
 }
 ```
 
-Later `local` names the runtime and the files, `approval` the decision about the rights, the highest cost and the end, and `sealed` the
-commitment of a sealed set. The request then holds local paths, so it stays private. The answer names each missing step and starts
-nothing. All inputs, and who gives them, are in [FIRST-MEASUREMENT.md](FIRST-MEASUREMENT.md).
+Later `local` names the runtime and the files, `approval` the decision about the rights, the highest cost and the end, and `sealed` the commitment of a sealed set. The request then holds local paths, so it stays private. Standalone preflight describes the files and approvals needed. Use the supervised host guide to install operator-owned configuration and prepare the actual benchmark. [First-run host guide](../operations/first-run.md)
 
 ## Rehearse it
 
@@ -49,7 +47,7 @@ result, and one of three is right. The same model is refused by the gateway as `
 
 | Needed | From | Today |
 | --- | --- | --- |
-| A host program with the policy engine and the ledger, which calls the functions below | S01, #2 | Missing |
+| A host program with the policy engine, shared memory and the ledger | #214 | Available through `npm run first-run`. Rehearsal uses synthetic receipts. |
 | A computer with known memory, and somebody who watches the network and files of the runtime | Owner | Missing |
 | Weights, their digest and conversion, a runtime version, and a decision about the licence | Owner | Missing |
 | Somebody independent who accepts the sealed questions | Owner, #5 | Missing |
@@ -57,6 +55,37 @@ result, and one of three is right. The same model is refused by the gateway as `
 | 60 sealed questions with a signed intake | Three independent people | Missing, [task sheet](SEALED-SET.md) |
 | A reviewer with another controller, who gets the result | Owner | Missing |
 | A signed approval for exactly this plan | Owner | After all others |
+
+## First authorized Apple Silicon benchmark
+
+The repository projections put `gpt-oss-20b.mlx-mxfp4-q8` in the 32 GiB and 64 GiB codebase-reasoning tiers. The 24 GiB tier has no projected fit for this workload. Inventory the existing Mac before assigning it a tier. Headroom, throughput and energy still require measurement. [Hardware assumptions and pinned candidates](SPECS.md)
+
+Set `AXAL_RUN_HOME`, `AXAL_MLX_PYTHON` and `AXAL_MODEL_DIR` to the operator-approved absolute paths. Use a clean checkout, the shared memory directory described in the host guide and an owner-approved local copy of the model files. A runtime prerequisite that fails blocks the benchmark on that machine.
+
+```bash
+node bench/hardware/inventory.ts
+node adapters/local/confine.ts --check
+node adapters/local/interop/check.ts --confined --mlx-python "$AXAL_MLX_PYTHON"
+node test/integration/first-run-real.ts --confined --mlx-python "$AXAL_MLX_PYTHON"
+node adapters/local/identity.ts --mlx "$AXAL_MODEL_DIR" --mlx-python "$AXAL_MLX_PYTHON"
+npm run first-run -- request --what rights --home "$AXAL_RUN_HOME"
+```
+
+The approver verifies the exact files and runtime and returns signed `rights.json`. With that file in place, request the benchmark approval for this machine and clean commit.
+
+```bash
+npm run first-run -- request --what benchmark --home "$AXAL_RUN_HOME"
+```
+
+After the approver returns `approvals/benchmark.json`, check for `benchmark` in `runnable` before starting. Keep the receipt and benchmark report private for the independent review.
+
+```bash
+npm run first-run -- prepare --home "$AXAL_RUN_HOME"
+npm run first-run -- run --what benchmark --home "$AXAL_RUN_HOME"
+npm run first-run -- runs --home "$AXAL_RUN_HOME"
+```
+
+Use the development questions first for the separately signed candidate run. Qualification also needs fresh sealed cases, signed gates and independent review. The admission workflow remains separate. [Model admission](../operations/admission.md)
 
 ### Which gates count
 

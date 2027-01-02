@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { digestOf, sha256 } from '#shared';
-import { ModelRegistry, SyntheticModel, type EvidenceItem, type GatewayResult, type ModelEntry } from '../index.ts';
+import { digestOf, ManualClock, openDatabase, sha256 } from '#shared';
+import { T1 } from '#test-support/records';
+import { HostMemory, ModelRegistry, SyntheticModel, type EvidenceItem, type GatewayResult, type ModelEntry } from '../index.ts';
 import { entry, gateway, qualification, type Setup } from './support.ts';
 
 const small = entry('small');
@@ -9,6 +10,7 @@ const code = (r: GatewayResult): string => (r.status === 'completed' ? 'complete
 const refusals = (r: GatewayResult, id = 'small'): string[] => r.route?.considered.find((c) => c.modelId === id)?.refusals ?? [];
 const one = (over: Partial<ModelEntry> = {}, rest: Omit<Setup['models'][number], 'entry'> = {}, setup: Partial<Setup> = {}) => gateway({ models: [{ entry: entry('small', over), ...rest }], ...setup });
 const local = (id = 'small', over: Partial<ModelEntry> = {}): ModelEntry => entry(id, { locality: 'local', runtime: { name: 'llama.cpp', version: 'b1' }, source: { repository: 'x/y', revision: 'a'.repeat(40), baseRepository: 'x/z', baseRevision: 'b'.repeat(40) }, ...over });
+const hostAccount = () => { const clock = new ManualClock(T1); return new HostMemory(openDatabase(':memory:', { clock }), { hostId: 'test-host', capacityBytes: 100, clock }); };
 
 test('a qualified model answers, and the decision names policy, model and reason', async () => {
   const g = gateway({ models: [{ entry: small }, { entry: entry('large', { rateCard: { id: 'dear', version: 1 } }) }] });
@@ -120,7 +122,11 @@ test('weights, version, template or context that differ from the registry never 
     assert.deepEqual([g.ledger.reservation(r.reservationId!).state, g.ledger.reservation(r.reservationId!).usage?.input_tokens], ['settled', 0]);
   }
   const l = local();
-  const g = gateway({ models: [{ entry: l, adapter: new SyntheticModel(l, () => 'x', { identity: { contextTokens: 999 } }) }] });
+  const adapter = new SyntheticModel(l, () => 'x', { identity: { contextTokens: 999 } });
+  const noAccount = gateway({ models: [{ entry: l, adapter }] });
+  assert.equal(code(await noAccount.gw.run(noAccount.request())), 'HOST_ACCOUNT_REQUIRED');
+  assert.equal(noAccount.ledger.attempts().length, 0);
+  const g = gateway({ models: [{ entry: l, adapter }], options: { host: hostAccount() } });
   assert.equal(code(await g.gw.run(g.request())), 'MODEL_MISMATCH');
   // Registered with its tokenizer: a runtime that cannot show it is refused as well.
   const c = entry('small', { configDigest: digestOf('tokenizer') }), h = gateway({ models: [{ entry: c, adapter: new SyntheticModel(c, () => 'x', { identity: { configDigest: null } }) }] });
@@ -259,7 +265,7 @@ test('an unknown hosted outcome stays unresolved', async () => {
 
 test('a prompt that a runtime here refuses unread costs only its time, and a hosted one stays unresolved', async () => {
   const bill = async (e: ModelEntry, fail: string) => {
-    const g = gateway({ models: [{ entry: e, reply: () => ({ fail }) }], options: { hosted: { approve: () => true } } }), r = await g.gw.run(g.request({ allowHosted: true, sensitivity: 'public' })), b = g.ledger.reservation(r.reservationId!);
+    const g = gateway({ models: [{ entry: e, reply: () => ({ fail }) }], options: { host: hostAccount(), hosted: { approve: () => true } } }), r = await g.gw.run(g.request({ allowHosted: true, sensitivity: 'public' })), b = g.ledger.reservation(r.reservationId!);
     assert.equal(code(r), fail); return { state: b.state, tokens: b.usage?.input_tokens, all: b.billedMicros === b.reservedMicros };
   };
   for (const refused of ['CONTROL_TOKEN', 'CONTEXT_EXCEEDED']) {

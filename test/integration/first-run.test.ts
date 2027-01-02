@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
@@ -101,7 +101,9 @@ test('changed model files are refused before the run and break the receipt after
   const f = world(t); await f.ready(); f.state.files = 'changed'; await refused(f, 'FILES_DIFFER');
   f.state.files = 'same'; f.state.onChat = () => { f.state.files = 'changed'; };
   const r = await run(f); assert.deepEqual([r.state, r.code, r.filesAfter], ['broken', 'FILES_CHANGED', 'changed']);
-  await f.handOver(r.verification.taskId, 'candidate'); assert.throws(() => f.grader().grade(f.pack, readTree), code('RUN_NOT_FINISHED'));
+  assert.equal(r.resultDigest, null);
+  assert.equal(existsSync(join(f.home, 'runs', r.verification.taskId, 'result.json')), false);
+  await assert.rejects(f.with((h) => h.handover(r.verification.taskId)), code('RUN_UNFINISHED'));
 });
 
 test('the signature covers the tokenizer and every other file next to the weights', async (t) => {
@@ -116,6 +118,37 @@ test('a run whose files could not be looked at again is not finished', async (t)
   const f = world(t); await f.ready(); let looks = 0; const check = f.runtime.check;
   const r = (await f.with((h) => h.run('candidate'), { runtime: { ...f.runtime, check: (...a) => (looks++ ? Promise.reject(new Error('the disk is gone')) : check(...a)) } })).receipt;
   assert.deepEqual([r.state, r.code, r.filesAfter], ['broken', 'FILES_NOT_CHECKED', 'not_checked']);
+});
+
+test('authority that expires during the final file check cannot release candidate output', async (t) => {
+  const f = world(t), approval = await f.ready(), check = f.runtime.check;
+  let looks = 0;
+  const { receipt } = await f.with((h) => h.run('candidate'), { runtime: { ...f.runtime, check: async (...args) => {
+    const result = await check(...args);
+    if (++looks === 2) f.w.clock.advance(49 * HOUR);
+    return result;
+  } } });
+  assert.deepEqual([receipt.state, receipt.filesAfter, receipt.resultDigest], ['stopped', 'same', null]);
+  assert.equal(existsSync(join(f.home, 'runs', approval.task.id, 'result.json')), false);
+  await assert.rejects(f.with((h) => h.handover(approval.task.id)), code('RUN_UNFINISHED'));
+});
+
+test('different run homes use the same host ledger and cannot start under its whole-host reservation', async (t) => {
+  const first = world(t), second = world(t), memoryHome = join(first.top, 'shared');
+  mkdirSync(memoryHome, { mode: 0o700 });
+  for (const f of [first, second]) await f.ready();
+  await first.with((h) => h.loaded(), { testMemoryHome: memoryHome });
+  const clock = first.w.clock, db = openDatabase(join(memoryHome, 'memory.db'), { clock });
+  t.after(() => db.close());
+  const memory = new HostMemory(db, { hostId: 'synthetic-computer', capacityBytes: 30 * 1024 ** 3, clock });
+  const ticket = memory.whole('other-run');
+  assert.notEqual(ticket, 'INSUFFICIENT_MEMORY');
+  await assert.rejects(second.with((h) => h.run('candidate'), { testMemoryHome: memoryHome }), code('MODEL_BUSY'));
+  assert.equal(second.state.started, 0);
+  if (typeof ticket === 'string') assert.fail(ticket);
+  ticket.release();
+  const { receipt } = await second.with((h) => h.run('candidate'), { testMemoryHome: memoryHome });
+  assert.equal(receipt.state, 'finished');
 });
 
 test('too little, unknown or occupied memory starts nothing', async (t) => {
