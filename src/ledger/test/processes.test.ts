@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { digestOf, type Task } from '#shared';
-import { actor } from '#test-support/records';
+import { digestOf, nowUtc, type Task } from '#shared';
+import { actor, POLICY } from '#test-support/records';
 import type { BudgetLedger } from '../index.ts';
 import { approve, newLedger, opened, requestOf, taskOf } from './support.ts';
 
@@ -44,6 +44,15 @@ test('six processes race for one balance and only the affordable reservations wi
   assert.equal(results.filter((r) => r === 'ok').length, 5);
   assert.equal(results.filter((r) => r === 'BUDGET_EXCEEDED').length, 19);
   assert.equal(ledger.account(task.id).available.costMicros, 0);
+  ledger.verify();
+});
+
+test('separate roots and processes share one programme envelope even without a worker-side flag', async (t) => {
+  const { path, ledger, clock } = shared(t);
+  for (const name of ['root-a', 'root-b']) opened(ledger, name);
+  ledger.configureProgramme({ revision: 1, currency: 'USD', startsAt: nowUtc(clock), endsAt: '2027-01-01T00:00:00.000Z', maxMicros: 100, policyVersion: POLICY });
+  assert.deepEqual((await race(path, [['programme', 'root-a'], ['programme', 'root-b']])).flat().sort(), ['PROGRAMME_EXCEEDED', 'ok']);
+  assert.deepEqual([ledger.programme()?.pendingMicros, ledger.programme()?.unusedMicros], [60, 40]);
   ledger.verify();
 });
 

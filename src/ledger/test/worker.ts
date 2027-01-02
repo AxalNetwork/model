@@ -18,6 +18,8 @@ process.stdin.once('data', () => {
     const out: string[] = [];
     for (let i = 0; i < 4; i += 1) out.push(attempt(() => ledger.start(ledger.reserve(requestOf(t, { idempotencyKey: `op:${name}:000${i}` })).reservation.id)));
     console.log(JSON.stringify(out));
+  } else if (mode === 'programme') {
+    console.log(JSON.stringify([attempt(() => ledger.hold({ taskId: taskOf(name).id, key: name, currency: 'USD', micros: 60 }))]));
   } else if (mode === 'same') {
     console.log(JSON.stringify([attempt(() => ledger.start(ledger.reserve(requestOf(t)).reservation.id))]));
   } else if (mode === 'settle') {
