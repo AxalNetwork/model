@@ -1,6 +1,7 @@
 import type { Connector } from '../architecture/types.ts';
 import { ERRORS, INTERFACE_VERSION } from '../architecture/types.ts';
 import { AxalError } from '../contracts.ts';
+import { jsonBytes } from './json-size.ts';
 import { ToolLists, type DiscoveryLimits } from './discovery.ts';
 import { assertChoice, callTool, changedTools, INSTRUCTIONS, TOO_LARGE, type ToolChoice } from './tools.ts';
 
@@ -60,12 +61,13 @@ export class McpSession {
   readonly #lists: ToolLists;
   readonly #running = new Map<Id, AbortController>();
   #initialized = false;
+  #closed = false;
   constructor(connector: Connector, options: McpOptions = {}) {
     const { maxInFlight = 8, maxResultBytes = 200_000, maxMessageBytes = MAX_MESSAGE, callMs = CALL_MS, maxToolBytes, discovery, ...choice } = options;
     if (![[maxInFlight, 1, 1000], [maxResultBytes, 1, 1 << 28], [maxMessageBytes, LEAST_MESSAGE, 1 << 28], [callMs, 1, 3_600_000], [maxToolBytes ?? 1, 1, 1 << 28]].every(([v, least, most]) => Number.isSafeInteger(v) && v! >= least! && v! <= most!)) throw new AxalError('MCP_LIMITS_INVALID', `the limits are whole numbers, and maxMessageBytes is at least ${LEAST_MESSAGE}`);
     this.#connector = connector; assertChoice(choice);
     this.#o = { maxInFlight, maxResultBytes, maxMessageBytes, callMs }; this.#choice = choice;
-    this.#lists = new ToolLists(connector, choice, discovery, maxToolBytes);
+    this.#lists = new ToolLists(connector, choice, discovery, maxToolBytes, maxMessageBytes);
     const changed = options.pins ? changedTools(connector, options.pins) : [];
     if (changed.length) throw new AxalError('TOOLS_CHANGED', `these tools differ from their pins: ${changed.join(', ')}`);
     // Found at the start by the person who set the limit, and not later by a client. A grant can still bring more.
@@ -80,8 +82,19 @@ export class McpSession {
   async #answer(message: unknown, waitedMs = 0): Promise<[Json, string] | null> {
     const answer = await this.#respond(message, waitedMs);
     if (!answer) return null;
-    const text = JSON.stringify(answer), bytes = Buffer.byteLength(text), maxBytes = this.#o.maxMessageBytes;
-    if (bytes <= maxBytes) return [answer, text];
+    const maxBytes = this.#o.maxMessageBytes;
+    let bytes: number;
+    try {
+      bytes = jsonBytes(answer);
+      if (bytes <= maxBytes) {
+        const text = JSON.stringify(answer);
+        bytes = Buffer.byteLength(text);
+        if (bytes <= maxBytes) return [answer, text];
+      }
+    } catch {
+      const internal = failure(isId(answer['id']) ? answer['id'] : null, new RpcError(-32603, 'Internal error'));
+      return [internal, JSON.stringify(internal)];
+    }
     // The work is done and is not done again. Nothing is cut, because half a message or half a list would mislead.
     const { result } = answer, called = isObject(result) && Array.isArray(result['content']);
     const small = called
@@ -96,6 +109,7 @@ export class McpSession {
     return response(id, { ...(modern ? { resultType: 'complete', _meta: { [`${META}serverInfo`]: SERVER } } : {}), content: [{ type: 'text', text: JSON.stringify(error) }], isError: true });
   }
   async #respond(message: unknown, waitedMs: number): Promise<Json | null> {
+    if (this.#closed) return null;
     if (!isObject(message) || message['jsonrpc'] !== '2.0' || typeof message['method'] !== 'string') {
       // This server sends no requests, so a response from the client has nothing to answer.
       if (isObject(message) && message['method'] === undefined && ('result' in message || 'error' in message)) return null;
@@ -115,17 +129,21 @@ export class McpSession {
     const stop = new AbortController();
     this.#running.set(id, stop);
     let timer: NodeJS.Timeout | undefined;
+    const cancelled = new Promise<null>((resolve) => {
+      stop.signal.addEventListener('abort', () => resolve(null), { once: true });
+    });
     const late = new Promise<null>((resolve) => { if (timed) timer = setTimeout(() => resolve(null), leftMs); });
     try {
       const work = this.#dispatch(id, method, params, stop.signal);
       work.catch(() => {});
-      const result = await Promise.race([work, late]);
+      const result = await Promise.race([work, late, cancelled]);
       if (result === null) {
-        if (stop.signal.aborted) return null;
+        const wasCancelled = stop.signal.aborted;
+        clearTimeout(timer);
         stop.abort();
-        // The stopped call writes its audit entry first. It does not get much time for that.
+        // Give the adapter time to settle its audit without giving up the session to an adapter that ignores abort.
         await Promise.race([work.catch(() => {}), new Promise((resolve) => { timer = setTimeout(resolve, 200); })]);
-        return this.#late(id, method, params);
+        return wasCancelled || this.#closed ? null : this.#late(id, method, params);
       }
       return stop.signal.aborted ? null : response(id, result);
     } catch (error) {
@@ -134,7 +152,7 @@ export class McpSession {
     } finally { clearTimeout(timer); this.#running.delete(id); }
   }
   /** Ends all running calls. Their responses are not sent. */
-  close(): void { for (const stop of this.#running.values()) stop.abort(); }
+  close(): void { this.#closed = true; for (const stop of this.#running.values()) stop.abort(); }
 
   #notified(method: string, params: Json): void {
     if (method === 'notifications/cancelled' && isId(params['requestId'])) this.#running.get(params['requestId'])?.abort();
@@ -142,7 +160,6 @@ export class McpSession {
 
   async #dispatch(id: Id, method: string, params: Json, signal: AbortSignal): Promise<Json> {
     const meta = params['_meta'];
-    if (method === 'tools/list') await this.#connector.refresh?.(signal);
     // Modern clients name their version in every request. `server/discover` exists only for them.
     if ((isObject(meta) && `${META}protocolVersion` in meta) || method === 'server/discover') {
       const version = isObject(meta) ? meta[`${META}protocolVersion`] : undefined;
@@ -153,7 +170,7 @@ export class McpSession {
       const cache = { ttlMs: 0, cacheScope: 'private' };
       switch (method) {
         case 'server/discover': return complete({ supportedVersions: [...MODERN_VERSIONS], capabilities: { tools: {} }, instructions: INSTRUCTIONS, ...cache });
-        case 'tools/list': return this.#list(id, params, (list) => complete({ ...list, ...cache }));
+        case 'tools/list': return this.#list(id, params, signal, (list) => complete({ ...list, ...cache }));
         case 'tools/call': return complete(await this.#call(params, signal));
         default: throw new RpcError(-32601, 'Method not found');
       }
@@ -167,12 +184,14 @@ export class McpSession {
     if (method === 'ping') return {};
     if (!this.#initialized) throw new RpcError(-32600, 'Send initialize first, or name a protocol version in _meta');
     switch (method) {
-      case 'tools/list': return this.#list(id, params, (list) => list);
+      case 'tools/list': return this.#list(id, params, signal, (list) => list);
       case 'tools/call': return this.#call(params, signal);
       default: throw new RpcError(-32601, 'Method not found');
     }
   }
-  #list(id: Id, params: Json, finish: (list: Json) => Json): Json {
+  async #list(id: Id, params: Json, signal: AbortSignal, finish: (list: Json) => Json): Promise<Json> {
+    await this.#connector.refresh?.(signal);
+    signal.throwIfAborted();
     // The digest covers the whole list, also on a page. So a client can check what it has put together.
     const result = (p: { tools: object[]; digest: string; nextCursor: string | null }): Json => finish({ tools: p.tools, ...(p.nextCursor === null ? {} : { nextCursor: p.nextCursor }), _meta: { 'vc.axal/toolsDigest': p.digest } });
     const page = this.#lists.page(params['cursor'], (p) => response(id, result(p)));
@@ -182,9 +201,11 @@ export class McpSession {
     throw new RpcError(-32603, 'A tool definition is larger than one page may be. The host has to raise the limit or offer fewer tools', { code: page.reason, tool: page.tool, bytes: page.bytes, maxBytes: page.maxBytes });
   }
   async #call(params: Json, signal: AbortSignal): Promise<Json> {
-    const result = await callTool(this.#connector, params['name'], params['arguments'], { signal, maxResultBytes: this.#o.maxResultBytes, ...this.#choice });
+    const result = await callTool(this.#connector, params['name'], params['arguments'], { signal, ...this.#choice });
     if (!result) throw new RpcError(-32602, 'Unknown tool');
     if (!result.ok) return { content: [{ type: 'text', text: JSON.stringify(result.error) }], isError: true };
+    const limit = Math.min(this.#o.maxResultBytes, this.#o.maxMessageBytes);
+    if (jsonBytes(result.data, limit) > limit) return { content: [{ type: 'text', text: JSON.stringify(TOO_LARGE) }], isError: true };
     return { content: [{ type: 'text', text: JSON.stringify(result.data) }], structuredContent: result.data, isError: false };
   }
 }

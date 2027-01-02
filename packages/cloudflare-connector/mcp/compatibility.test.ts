@@ -3,13 +3,17 @@
  * the published limits of each interface, version negotiation, and pinned definitions.
  */
 import assert from 'node:assert/strict';
+import { PassThrough } from 'node:stream';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { ERRORS, toolPins, type Answer, type Connector, type ErrorCode } from '../index.ts';
+import { ERRORS, inputSchemaOf, outputSchemaOf, toolPins, type Answer, type Connector, type ErrorCode } from '../index.ts';
+import { hostOperations } from '../host-only.ts';
 import { brokerRendering } from '../host/index.ts';
 import { sampleInput } from '../testing/cases.ts';
 import { ConnectorWorld, registry } from '../testing/world.ts';
 import { LEGACY_VERSIONS, McpSession, MODERN_VERSIONS } from './server.ts';
+import { selectTools } from './profile.ts';
+import { serveStdio } from './stdio.ts';
 import { callTool, functionTools, runFunctionCall, TARGETS_TOOL, toolName, toolsOf } from './tools.ts';
 
 type Rpc = { result?: any; error?: { code: number; message: string; data?: any } };
@@ -56,6 +60,30 @@ test('a version is negotiated and never guessed', async () => {
   // Having asked in one form does not open the other one.
   assert.ok((await ask(s, 'tools/list', meta())).result);
   assert.equal((await ask(s, 'tools/list')).error?.code, -32600);
+});
+
+test('invalid discovery protocol never wakes the credential provider', async () => {
+  const { connector } = new ConnectorWorld().connect();
+  let refreshed = 0;
+  const session = new McpSession({ ...connector, refresh: async () => { refreshed += 1; } });
+  assert.equal((await ask(session, 'tools/list')).error?.code, -32600);
+  assert.equal((await ask(session, 'tools/list', meta('unsupported'))).error?.code, -32022);
+  assert.equal(refreshed, 0);
+  assert.ok((await ask(session, 'tools/list', meta())).result);
+  assert.equal(refreshed, 1);
+});
+
+test('a pinned schema that changes after startup disappears from discovery', async () => {
+  const { connector } = new ConnectorWorld().connect();
+  let changed = false;
+  const wrapped: Connector = { ...connector, discover: (wanted) => connector.discover(wanted).map((d) =>
+    changed && d.operation.id === 'workers.list' ? { ...d, inputSchema: { ...d.inputSchema, title: 'changed schema' } } : d) };
+  const session = new McpSession(wrapped, { pins: PINS.tools });
+  assert.ok((await ask(session, 'tools/list', meta())).result.tools.some((t: { name: string }) => t.name === 'cloudflare_workers_list'));
+  changed = true;
+  assert.ok(!(await ask(session, 'tools/list', meta())).result.tools.some((t: { name: string }) => t.name === 'cloudflare_workers_list'));
+  const called = await callTool(wrapped, 'cloudflare_workers_list', { target: 'main' }, { pins: PINS.tools });
+  assert.ok(called && !called.ok && called.error.code === 'TOOL_CHANGED');
 });
 
 test('the pinned definitions are current, and a pin covers text, schemas and request', () => {
@@ -114,4 +142,73 @@ test('every granted tool answers a sample call under both protocol generations',
     assert.deepEqual([a.isError, b.isError, a.resultType, 'resultType' in b], [false, false, 'complete', false], operation.id);
     assert.deepEqual(a.structuredContent.items, b.structuredContent.items);
   }
+});
+
+test('stdio mock clients keep their paged or constrained views and recheck execution authority', { timeout: 15_000 }, async () => {
+  const operation = 'cloudflare_kv_list';
+  for (const client of ['Claude Code', 'Codex', 'local agent'] as const) {
+    const w = new ConnectorWorld(), { connector, grant } = w.connect();
+    const constrained = client !== 'Codex';
+    const intent = { tasks: ['storage'] as const, text: 'List KV namespaces' };
+    const choice = constrained
+      ? (await selectTools(connector, intent, { maxBytes: 4000, outputSchemas: false })).choice
+      : { tasks: intent.tasks };
+    const options = { ...choice, discovery: { clock: w.clock, maxBytes: 4000, ...(constrained ? {} : { maxTools: 2 }) } };
+    const input = new PassThrough(), output = new PassThrough();
+    const responses = new Map<number, (answer: Rpc) => void>();
+    let id = 0, pending = '';
+    output.on('data', (chunk) => {
+      const lines = (pending + String(chunk)).split('\n');
+      pending = lines.pop() ?? '';
+      for (const line of lines) {
+        const answer = JSON.parse(line) as Rpc & { id: number };
+        responses.get(answer.id)?.(answer);
+        responses.delete(answer.id);
+      }
+    });
+    const serving = serveStdio(connector, { ...options, input, output });
+    const rpc = (method: string, params: object = {}): Promise<Rpc> => {
+      const requestId = ++id;
+      return new Promise((resolve) => {
+        responses.set(requestId, resolve);
+        input.write(`${JSON.stringify({ jsonrpc: '2.0', id: requestId, method, params })}\n`);
+      });
+    };
+    try {
+      const metadata = client === 'local agent' ? meta() : {};
+      if (client !== 'local agent') assert.equal((await rpc('initialize', { protocolVersion: LEGACY_VERSIONS[0] })).result.protocolVersion, LEGACY_VERSIONS[0]);
+      const list = (await rpc('tools/list', metadata)).result;
+      const seen = [...list.tools];
+      if (client === 'Codex') {
+        assert.ok(list.nextCursor);
+        for (let cursor = list.nextCursor; cursor;) {
+          const result = (await rpc('tools/list', { cursor })).result;
+          seen.push(...result.tools); cursor = result.nextCursor;
+        }
+      }
+      assert.deepEqual(seen, toolsOf(connector, choice), client);
+      assert.ok(seen.some((tool) => tool.name === operation), client);
+      if (client === 'local agent') assert.deepEqual(functionTools(connector, choice).map((tool) => tool.function.parameters), seen.map((tool) => tool.inputSchema));
+      const params = { name: operation, arguments: { target: 'main' }, ...metadata };
+      assert.equal((await rpc('tools/call', params)).result.isError, false);
+      w.security.revoke({ type: 'grant', id: grant.id });
+      assert.equal((await rpc('tools/call', params)).error?.code, -32602);
+      assert.equal(w.mock.sent.length, 1);
+      assert.deepEqual(w.mock.writes, []);
+    } finally { input.end(); await serving; }
+  }
+});
+
+test('host operations in a wrapped catalogue are neither listed nor dispatched through MCP', async () => {
+  const w = new ConnectorWorld(), { connector } = w.connect(), op = hostOperations[0]!;
+  assert.equal(op.exposure, 'host');
+  const wrapped: Connector = { ...connector, discover: () => [
+    ...connector.discover(),
+    { operation: op, targets: ['main'], inputSchema: inputSchemaOf(op, ['main']), outputSchema: outputSchemaOf(op) },
+  ] };
+  const session = new McpSession(wrapped);
+  const discovered = (await ask(session, 'tools/list', meta())).result.tools;
+  assert.ok(!discovered.some((tool: { name: string }) => tool.name === toolName(op.id)));
+  assert.equal((await ask(session, 'tools/call', { ...meta(), name: toolName(op.id), arguments: { target: 'main' } })).error?.code, -32602);
+  assert.equal(w.mock.sent.length, 0);
 });

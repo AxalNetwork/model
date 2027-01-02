@@ -25,8 +25,9 @@ type Reply = { bytes: Buffer; id: Id | null };
 class Replies {
   readonly #output: Writable;
   readonly #limits: { bytes: number; count: number; message: number };
-  readonly #changed: () => void;
+  #changed: (() => void) | null;
   readonly #queue: Reply[] = [];
+  readonly #writing = new Set<Reply>();
   #blocked: boolean;
   /** Everything that is queued or written and not confirmed. */
   #bytes = 0;
@@ -38,19 +39,20 @@ class Replies {
   constructor(output: Writable, limits: { bytes: number; count: number; message: number }, changed: () => void) {
     this.#output = output; this.#limits = limits; this.#changed = changed;
     this.#blocked = output.writableNeedDrain;
-    output.on('drain', this.#drained).on('error', this.#ended).on('close', this.#ended);
+    output.on('drain', this.#drained).on('error', this.#ended).on('close', this.#ended).on('finish', this.#ended);
     if (output.destroyed || !output.writable) this.gone = true;
   }
   get waiting(): number { return this.#count; }
   /** Whether one more reply of the largest size has room, beside those of the calls that run. */
   room(running: number): boolean { return !this.gone && this.#count + running < this.#limits.count && this.#bytes + (running + 1) * this.#limits.message <= this.#limits.bytes; }
-  has(id: Id): boolean { return this.#queue.some((r) => r.id === id); }
+  has(id: Id): boolean { return this.#queue.some((r) => r.id === id) || [...this.#writing].some((r) => r.id === id); }
   /** Takes back a reply that is not written yet. */
-  drop(id: Id): void {
+  drop(id: Id): boolean {
     const at = this.#queue.findIndex((r) => r.id === id);
-    if (at < 0) return;
+    if (at < 0) return false;
     this.#count -= 1; this.#bytes -= this.#queue[at]!.bytes.length;
     this.#queue.splice(at, 1);
+    return true;
   }
   push(text: string, id: Id | null): void {
     if (this.gone) return;
@@ -60,20 +62,43 @@ class Replies {
     this.peakCount = Math.max(this.peakCount, this.#count); this.peakBytes = Math.max(this.peakBytes, this.#bytes);
     this.#write();
   }
-  /** Listeners stay only when the client left something unread, because an error may still come. */
-  release(): void { if (this.#count === 0 || this.#output.destroyed) this.#output.off('drain', this.#drained).off('error', this.#ended).off('close', this.#ended); }
+  release(): void {
+    this.#changed = null;
+    this.#discardQueued();
+    const out = this.#output;
+    // A write already accepted by the stream can still fail after our shutdown deadline.
+    if ((this.#writing.size > 0 || out.errored) && !out.closed && !out.writableFinished) {
+      const ignore = (): void => {};
+      const clean = (): void => { out.off('error', ignore).off('finish', clean).off('close', clean); };
+      out.on('error', ignore).once('finish', clean).once('close', clean);
+    }
+    out.off('drain', this.#drained).off('error', this.#ended).off('close', this.#ended).off('finish', this.#ended);
+  }
 
-  readonly #drained = (): void => { this.#blocked = false; this.#write(); this.#changed(); };
-  readonly #ended = (): void => { this.gone = true; this.#queue.length = 0; this.#changed(); };
+  #discardQueued(): void {
+    for (const { bytes } of this.#queue) { this.#count -= 1; this.#bytes -= bytes.length; }
+    this.#queue.length = 0;
+  }
+  readonly #drained = (): void => { this.#blocked = false; this.#write(); this.#changed?.(); };
+  readonly #ended = (): void => { this.gone = true; this.#discardQueued(); this.#changed?.(); };
   #write(): void {
     while (this.#queue.length && !this.#blocked && !this.gone) {
-      const { bytes } = this.#queue.shift()!;
-      const more = this.#output.write(bytes, (error) => {
+      const reply = this.#queue.shift()!;
+      const { bytes } = reply;
+      this.#writing.add(reply);
+      const written = (error?: Error | null): void => {
+        if (!this.#writing.delete(reply)) return;
         this.#count -= 1; this.#bytes -= bytes.length;
-        if (!error) this.sent += 1;
-        this.#changed();
-      });
-      if (!more) this.#blocked = true;
+        if (error) this.#ended(); else this.sent += 1;
+        this.#changed?.();
+      };
+      try {
+        const more = this.#output.write(bytes, written);
+        if (!more) this.#blocked = true;
+      } catch {
+        written(new Error('The output write failed'));
+        this.#output.destroy();
+      }
     }
   }
 }
@@ -98,8 +123,18 @@ export async function serveStdio(connector: Connector, options: StdioOptions): P
   type Entry = { size: number; id: Id | null; since: number; timer?: NodeJS.Timeout } & ({ message: unknown } | { refused: string });
   const waiting: Entry[] = [], running = new Set<Id | symbol>();
   let waitingBytes = 0, peakWaiting = 0, asked = 0, ended = false;
+  const decoder = new TextDecoder('utf-8', { fatal: true });
   let wake: (() => void) | null = null;
   const full = (): boolean => waiting.length >= maxWaiting || waitingBytes >= maxLineBytes;
+  const stopIntake = (): void => {
+    ended = true;
+    session.close();
+    for (const entry of waiting) clearTimeout(entry.timer);
+    waiting.length = 0;
+    waitingBytes = 0;
+    wake?.();
+  };
+  const inputClosed = (): void => { if (!input.readableEnded) stopIntake(); };
   const start = (entry: Entry): void => {
     waitingBytes -= entry.size; clearTimeout(entry.timer);
     if ('refused' in entry) { replies.push(entry.refused, null); return; }
@@ -107,15 +142,18 @@ export async function serveStdio(connector: Connector, options: StdioOptions): P
     running.add(key);
     void session.text(entry.message, performance.now() - entry.since).then((text) => {
       running.delete(key);
-      if (text === null) { if (!ended) asked -= 1; } else replies.push(text, entry.id);
+      if (!ended) { if (text === null) asked -= 1; else replies.push(text, entry.id); }
+      changed();
+    }, () => {
+      running.delete(key);
+      if (!ended) replies.push(refusal(entry.id, -32603, 'Internal error'), entry.id);
       changed();
     });
   };
   // One message starts in each turn of the event loop. Otherwise many ready ones would hide a cancellation until all are done.
   let turn: NodeJS.Immediate | null = null;
   const changed = (): void => {
-    if (replies.gone && waiting.length) { for (const e of waiting) clearTimeout(e.timer); waiting.length = 0; waitingBytes = 0; }
-    if (replies.gone && !ended) { ended = true; session.close(); input.destroy(); }
+    if (replies.gone && !ended) { stopIntake(); input.destroy(); }
     if (!turn && waiting.length && running.size < maxInFlight && replies.room(running.size)) turn = setImmediate(() => {
       turn = null;
       if (running.size < maxInFlight && replies.room(running.size)) { const next = waiting.shift(); if (next) start(next); }
@@ -136,14 +174,17 @@ export async function serveStdio(connector: Connector, options: StdioOptions): P
   const cancel = (id: unknown): void => {
     if (!isId(id)) return;
     const at = waiting.findIndex((e) => 'message' in e && e.id === id);
-    if (at >= 0) { waitingBytes -= waiting[at]!.size; clearTimeout(waiting[at]!.timer); waiting.splice(at, 1); asked -= 1; } else if (replies.has(id)) { replies.drop(id); asked -= 1; }
+    if (at >= 0) { waitingBytes -= waiting[at]!.size; clearTimeout(waiting[at]!.timer); waiting.splice(at, 1); asked -= 1; } else if (replies.drop(id)) { asked -= 1; }
     changed();
   };
   const line = (bytes: Buffer): void => {
-    const size = bytes.length, text = bytes.toString('utf8').trim();
-    if (text === '') return;
+    const size = bytes.length;
     let message: unknown;
-    try { message = JSON.parse(text); } catch { add({ size, id: null, refused: refusal(null, -32700, 'Parse error') }); return; }
+    try {
+      const text = decoder.decode(bytes).trim();
+      if (text === '') return;
+      message = JSON.parse(text);
+    } catch { add({ size, id: null, refused: refusal(null, -32700, 'Parse error') }); return; }
     const plain = isObject(message) && message['jsonrpc'] === '2.0';
     // Nothing answers these two, so they need no room and never wait.
     if (plain && isObject(message) && !('id' in message) && typeof message['method'] === 'string') {
@@ -157,6 +198,8 @@ export async function serveStdio(connector: Connector, options: StdioOptions): P
   };
 
   let held: Buffer[] = [], size = 0, skipping = false;
+  input.on('error', stopIntake).on('close', inputClosed);
+  changed();
   try {
     for await (const chunk of input) {
       let left: Buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
@@ -175,7 +218,13 @@ export async function serveStdio(connector: Connector, options: StdioOptions): P
         if (full()) await until(() => ended || !full());
       }
     }
-  } catch (error) { if (!ended && !input.errored) throw error; }
+    if (!input.readableEnded) stopIntake();
+  } catch {
+    // A broken input is a disconnect. Only a clean EOF permits queued requests to finish.
+    stopIntake();
+  } finally {
+    input.off('error', stopIntake).off('close', inputClosed);
+  }
   // The client closed its side. That can be a script that still reads, so what it sent is finished, within `closeMs`. A
   // client that is gone breaks the output, and then everything has stopped already. The audit is written as always.
   const atMost = async (done: () => boolean): Promise<void> => {

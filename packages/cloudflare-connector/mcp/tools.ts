@@ -1,6 +1,7 @@
 import { AxalError, digestOf } from '../contracts.ts';
+import { jsonBytes } from './json-size.ts';
 import { inputSchemaOf, outputSchemaOf } from '../architecture/define.ts';
-import type { Connector, Operation, Rendering } from '../architecture/types.ts';
+import type { Connector, Discovered, Operation, Rendering } from '../architecture/types.ts';
 
 /** One tool, in the words of the Model Context Protocol. Everything in it comes from the registry. */
 export type Tool = { name: string; title: string; description: string; inputSchema: Record<string, unknown>; outputSchema?: Record<string, unknown>; annotations: { readOnlyHint: true; destructiveHint: false; idempotentHint: true; openWorldHint: true } };
@@ -30,7 +31,8 @@ export type ToolPins = Readonly<Record<string, string>>;
  * The digest of everything that a tool says and does: its text, both schemas and the request behind it.
  * It leaves out the names of the targets, which belong to a project and not to the version of the tool.
  */
-export const toolPin = (op: Operation): string => digestOf({ name: toolName(op.id), title: op.title, description: describe(op), input: inputSchemaOf(op), output: outputSchemaOf(op), operation: op });
+const pinOf = (op: Operation, input: unknown, output: unknown): string => digestOf({ name: toolName(op.id), title: op.title, description: describe(op), input, output, operation: op });
+export const toolPin = (op: Operation): string => pinOf(op, inputSchemaOf(op), outputSchemaOf(op));
 export const toolPins = (operations: readonly Operation[]): ToolPins => Object.fromEntries([[TARGETS_TOOL, digestOf(targetsTool)] as const, ...operations.map((op) => [toolName(op.id), toolPin(op)] as const)].sort(([a], [b]) => (a < b ? -1 : 1)));
 /** What a task usually reads, by the beginning of the operation. A new operation is in the task of its kind without a change here. */
 export const TASKS = {
@@ -85,19 +87,27 @@ function compact(schema: Schema): Schema {
 const offered = (connector: Connector, o: ToolChoice, only?: string) => {
   const wanted = (id: string): boolean => chosen(o, id) && (only === undefined || toolName(id) === only);
   // Both: a connector that somebody wrapped may show more than it was asked for.
-  return connector.discover(wanted).filter((d) => wanted(d.operation.id));
+  return connector.discover(wanted).filter((d) => wanted(d.operation.id)).filter((d) => (d.operation.exposure ?? 'client') === 'client');
 };
+function matchesPin({ operation, targets, inputSchema, outputSchema }: Discovered, pins: ToolPins): boolean {
+  const planned = pins[toolName(operation.id)];
+  if (planned !== toolPin(operation)) return false;
+  // Target enums are session-specific. Only the normal projection of a pinned schema may be advertised.
+  return pinOf(operation, inputSchema, outputSchema) === pinOf(operation, inputSchemaOf(operation, targets), outputSchemaOf(operation));
+}
 /** The tools that differ from their pin. */
 export const changedTools = (connector: Connector, pins: ToolPins): string[] => {
-  const now = toolPins(offered(connector, { pins }).map((d) => d.operation));
-  return Object.keys(now).filter((name) => Object.hasOwn(pins, name) && pins[name] !== now[name]);
+  const changed = offered(connector, { pins }).filter((d) => !matchesPin(d, pins)).map((d) => toolName(d.operation.id));
+  if (Object.hasOwn(pins, TARGETS_TOOL) && pins[TARGETS_TOOL] !== digestOf(targetsTool)) changed.push(TARGETS_TOOL);
+  return changed.sort();
 };
 
 /** The tools that this caller can use now, in a fixed order. */
 export function toolsOf(connector: Connector, choice: ToolChoice = {}): Tool[] {
   assertChoice(choice);
-  const found = offered(connector, choice).map(({ operation: op, inputSchema, outputSchema }): Tool => ({ name: toolName(op.id), title: op.title, description: describe(op), inputSchema, outputSchema, annotations: READ_ONLY }));
-  if (new Set(found.map((t) => t.name)).size !== found.length) throw new AxalError('TOOL_NAME_CLASH', 'two operations have the same tool name');
+  const valid = offered(connector, choice).filter((d) => !choice.pins || matchesPin(d, choice.pins));
+  const found = valid.map(({ operation: op, inputSchema, outputSchema }): Tool => ({ name: toolName(op.id), title: op.title, description: describe(op), inputSchema, outputSchema, annotations: READ_ONLY }));
+  if (new Set([TARGETS_TOOL, ...found.map((t) => t.name)]).size !== found.length + 1) throw new AxalError('TOOL_NAME_CLASH', 'two operations have the same tool name');
   // The list of targets is always there: without it, no other tool can be called.
   const all = [targetsTool, ...found];
   if (choice.outputSchemas === false) return all.map(({ outputSchema: _, ...t }) => t);
@@ -115,10 +125,11 @@ export async function callTool(connector: Connector, name: unknown, args: unknow
   // After a quiet time the lease of the credential has ended, and nothing is offered until it is checked again.
   if (!found && connector.refresh) { await connector.refresh(options.signal); found = find(); }
   if (!found) return null;
-  if (options.pins && options.pins[String(name)] !== toolPin(found.operation)) return { ok: false, error: { code: 'TOOL_CHANGED', message: 'This tool differs from the version that was approved.', retryable: false, retryAfterMs: null } };
+  if (options.pins && !matchesPin(found, options.pins)) return { ok: false, error: { code: 'TOOL_CHANGED', message: 'This tool differs from the version that was approved.', retryable: false, retryAfterMs: null } };
+  if (options.signal?.aborted) return { ok: false, error: { code: 'CANCELLED', message: 'The call was cancelled.', retryable: false, retryAfterMs: null } };
   const answer = await connector.invoke(found.operation.id, args ?? {}, options.signal ? { signal: options.signal } : {});
   if (!answer.ok) return { ok: false, error: { code: answer.code, message: answer.message, retryable: answer.retryable, retryAfterMs: answer.retryAfterMs } };
-  if (options.maxResultBytes !== undefined && Buffer.byteLength(JSON.stringify(answer.data)) > options.maxResultBytes) return { ok: false, error: TOO_LARGE };
+  if (options.maxResultBytes !== undefined && jsonBytes(answer.data, options.maxResultBytes) > options.maxResultBytes) return { ok: false, error: TOO_LARGE };
   return { ok: true, data: answer.data, flags: answer.data.flags };
 }
 
