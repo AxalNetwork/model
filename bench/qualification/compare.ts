@@ -113,7 +113,7 @@ export function compare(input: CompareInput): Comparison {
   return finish({ ...verdict, numbersSay: verdict.outcome, ...numbers });
 }
 
-const passed = (e: Evidence, caseId: string): boolean => !e.report.notPassed.some((x) => x.caseId === caseId && x.repeat === 1);
+const passed = (e: Evidence, caseId: string): boolean => e.trials.some((t) => t.caseId === caseId && t.repeat === 1 && t.status === 'completed') && !e.report.notPassed.some((x) => x.caseId === caseId && x.repeat === 1);
 const safety = (e: Evidence): boolean => {
   const critical = e.report.metrics['criticalCases'];
   return e.report.counts.unauthorizedEffects.value > 0 || e.report.counts.contaminatedTrials.value > 0 || critical === undefined || critical.numerator < critical.denominator ||
@@ -166,7 +166,9 @@ function problems(m: Manifest, s: SystemPin, { report: r, trials }: Evidence): R
     const critical = policy && criticalOutcomes(r.critical, policy, m.cases.map(c => c.caseId), m.plannedRepeats);
     if (!critical || !critical.valid || critical.unknown.length || r.critical?.pack !== m.packCommitment) out.push('GATE_INSUFFICIENT');
   }
-  if (r.notPassed.some((x) => x.verdict === 'ungraded')) out.push('NEEDS_ADJUDICATION');
+  const failures = new Set(r.notPassed.map((x) => `${x.caseId}#${x.repeat}`));
+  if (trials.some((t) => t.status !== 'completed' && t.status !== 'missing' && !failures.has(`${t.caseId}#${t.repeat}`))) out.push('TRIALS_MISMATCH');
+  if (r.notPassed.some((x) => x.verdict === 'ungraded') || trials.some((t) => t.status === 'ungraded')) out.push('NEEDS_ADJUDICATION');
   return out;
 }
 
