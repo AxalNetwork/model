@@ -126,6 +126,8 @@ test('the same id on two runtimes is two models, and one runtime in two gateways
   const g = on(host, a, one), h = on(host, a, two), k = on(host, a, one);
   for (const x of [g, h, k]) assert.equal(code(await x.gw.run(x.request())), 'completed');
   assert.deepEqual([host.usedBytes(), host.shared(one), host.shared(two)], [80, true, false]);
+  assert.throws(() => host.claim(model('a', 60), one), { code: 'HOST_CONFLICT' });
+  assert.equal(host.usedBytes(), 80);
   assert.deepEqual([await g.gw.unloadIdle(), one.closed, host.usedBytes()], [[], 0, 80], 'the other gateway may use it');
   const governors = [new MemoryGovernor(100, undefined, host), new MemoryGovernor(100, undefined, host)];
   for (const m of governors) (await m.acquire(a, one) as () => void)();
@@ -285,7 +287,11 @@ test('a killed owner leaves its charge until a person confirms the end, or the c
 test('a measurement gets the whole computer or nothing', async () => {
   const host = opened(); const a = model('a', 60), x = synthetic(a);
   const g = on(host, a, synthetic(a));
-  await onWholeMachine(host, 'bench', [x], async () => { assert.equal(host.usedBytes(), 100); assert.equal(code(await g.gw.run(g.request())), 'INSUFFICIENT_MEMORY'); });
+  await onWholeMachine(host, 'bench', [x], async () => {
+    assert.equal(host.usedBytes(), 100);
+    assert.equal(code(await g.gw.run(g.request())), 'INSUFFICIENT_MEMORY');
+    assert.equal(host.whole('second', [synthetic(a, { managed: false, residence: 'null' })]), 'INSUFFICIENT_MEMORY');
+  });
   assert.deepEqual([host.usedBytes(), x.closed], [0, 1]);
   await assert.rejects(onWholeMachine(host, 'bench', [x], async () => { throw new Error('failed'); }), /failed/); assert.equal(host.usedBytes(), 0);
   await g.gw.run(g.request());
@@ -294,9 +300,12 @@ test('a measurement gets the whole computer or nothing', async () => {
   // Its own server of the operator may be there, and no other.
   const s = model('s', 30), server = synthetic(s, { managed: false, residence: 'r1' }); host.declare(s, server);
   await assert.rejects(onWholeMachine(host, 'bench', [x], async () => 1), { code: 'MODEL_BUSY' });
-  assert.equal(await onWholeMachine(host, 'bench', [x, server], async () => host.usedBytes()), 100);
+  assert.equal(await onWholeMachine(host, 'bench', [x, server], async () => {
+    assert.equal(host.claim(s, synthetic(s, { managed: false, residence: 'r1' })), 'INSUFFICIENT_MEMORY');
+    return host.usedBytes();
+  }), 100);
   const stuck = new Gated(a, () => 'ok'); stuck.stuck = true;
-  await onWholeMachine(host, 'bench', [stuck, server], async () => 1);
+  await assert.rejects(onWholeMachine(host, 'bench', [stuck, server], async () => 1), { code: 'RUNTIME_NOT_ENDED' });
   assert.equal(host.usedBytes(), 100, 'its runtime did not end');
 });
 

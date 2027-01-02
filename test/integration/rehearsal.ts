@@ -13,7 +13,7 @@ import { deriveId, digestOf, ManualClock, openDatabase, seal, sha256, type Datab
 import { task } from '#test-support/records';
 import { classify, POLICY, PROJECT, TASK_ID, World } from '../../security/testing.ts';
 import type { CapabilityGrant } from '../../security/index.ts';
-import { InferenceGateway, policyAuthorizer, storeEvidence, type ChatRequest, type GatewayRequest, type GatewayResult, type ModelAdapter, type ModelEntry } from '../../src/inference/index.ts';
+import { HostMemory, InferenceGateway, policyAuthorizer, storeEvidence, type ChatRequest, type GatewayRequest, type GatewayResult, type ModelAdapter, type ModelEntry } from '../../src/inference/index.ts';
 import { card } from '../../src/inference/test/support.ts';
 import { appendRevocation, describeLocator, ingest, runIntake, type LedgerEntry, type RightsDecision } from '../../src/intake/index.ts';
 import { BudgetLedger, budgetPort } from '../../src/ledger/index.ts';
@@ -165,8 +165,9 @@ export class Rehearsal {
     }
     this.models = this.admission.admission();
     this.models.update({ readiness: this.admission.evidence, signatures: this.admission.signatures });
+    const host = new HostMemory(this.db, { hostId: 'answer-rehearsal', capacityBytes: 100, clock: this.clock });
     this.gateway = new InferenceGateway({
-      policyVersion: POLICY, clock: this.clock, registry: this.models.registry, ledger: this.ledger, adapters: new Map([[entry.id, this.#o.model?.adapter ?? this.#adapter()]]), hardwareProfile: TIER, capacityBytes: 100, monotonicMs: () => 0,
+      policyVersion: POLICY, clock: this.clock, registry: this.models.registry, ledger: this.ledger, adapters: new Map([[entry.id, this.#o.model?.adapter ?? this.#adapter()]]), hardwareProfile: TIER, capacityBytes: 100, host, monotonicMs: () => 0,
       authorizer: policyAuthorizer({ engine: w.engine, rightsValid: (id) => id === entry.license.decisionId }), evidence: storeEvidence({ read: (id) => this.#read(id), sensitivityOf: () => 'internal' }),
     });
   }

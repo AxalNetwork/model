@@ -13,9 +13,13 @@ returns `completed`, `refused` (nothing ran), `failed` (it ran and was paid for)
 6. The loaded weights, runtime version, chat template and configuration files equal the registry entry.
 7. The output matches its schema. A tool call is only a proposal and is never executed here.
 
-Permission, rights, license, qualification and evidence are asked again when the model is loaded, and once more when it
-has answered. If one of them ended meanwhile, the caller gets no answer, and the work is still billed. Pieces that were
-already streamed cannot be taken back.
+The gateway checks permission, model rights, licence expiry and qualification before opening the runtime, before generation, and before releasing the answer. It checks them again before each plain-text chunk. Text that used evidence waits for the full answer and a fresh evidence read. A withdrawal stops further output and the completed work is still billed.
+
+In the offline withdrawal fixture the adapter emits one chunk, the registry records a newer rejection, and the remaining chunks and completed answer are withheld. The request returns `UNQUALIFIED` with one settled attempt. Other withdrawal paths return `NOT_AUTHORIZED`, `RIGHTS_MISSING`, `RIGHTS_EXPIRED` or `EVIDENCE_REFUSED`.
+
+```bash
+node --import ./test/support/offline.ts --test src/inference/test/withdrawal.test.ts
+```
 
 ## Kinds of work
 
@@ -131,8 +135,7 @@ already goes on, and so does a server that an operator started, because its memo
 
 ## Several programs on one computer
 
-Each gateway counts the memory of its own models. Two gateways that do not know of each other can load twice what fits,
-so every host with a second gateway, a benchmark or a server of its operator opens one `HostMemory` and hands it to all:
+A measured local model requires a shared `HostMemory`. A gateway without one returns `HOST_ACCOUNT_REQUIRED` before spending budget or opening an adapter. Use one ledger on a local disk for every runtime in the same memory domain. The first-run CLI uses the fixed directory in the operator guide. Hosts that add a gateway must use that same file, host ID and capacity. [First-run host guide](../operations/first-run.md)
 
 ```ts
 const host = new HostMemory(openDatabase(file, { clock }), { hostId, capacityBytes, clock }); // one file on a local disk
@@ -144,6 +147,7 @@ await onWholeMachine(host, 'bench', adapters, () => runBenchmark(options)); // a
 | Case | What happens |
 | --- | --- |
 | Two gateways ask at the same time | The check and the charge are one step in the file, so one of them is refused with `INSUFFICIENT_MEMORY` |
+| A benchmark holds the whole-host reservation | New claims are refused, including claims for a server whose memory was already declared |
 | A model is idle | It stays charged. Its own gateway replaces it when it needs the room, or ends it with `unloadIdle()` |
 | A call is cancelled, or its runtime does not end | It stays charged until `close` has worked |
 | A model has to end for another one, and does not | The caller gets `TIMEOUT` or `CANCELLED` at its own limit. The old model stays charged and takes no calls until it is known what became of it |
@@ -164,8 +168,7 @@ its owner is `running`, `gone` or `unknown`. A person looks for the runtime, end
 That is refused while the owner runs. A restart of the computer ends the charges of managed models by itself. Servers of
 the operator stay charged, because they may start again by themselves.
 
-Processes in two containers cannot see each other. There the owner is `unknown`, and a restart of a container does not free
-its charges. **Back:** leave `host` out. Then a computer may run only one gateway, and no benchmark beside it.
+Processes in two containers may be unable to see each other. There the owner is `unknown`, and restarting a container does not free its charges. A shutdown failure keeps the whole-host reservation and blocks release of the measurement. Recover it after confirming the managed runtime ended.
 
 ## Offline by default
 

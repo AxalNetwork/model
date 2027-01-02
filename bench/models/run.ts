@@ -2,9 +2,7 @@
  * Command line of the benchmark.
  *   node bench/models/run.ts --synthetic          a dry run with scripted models
  *   node bench/models/run.ts --preflight run.json what an approver would have to sign. Starts no runtime
- *   node bench/models/run.ts --config run.json    real models that are already on this machine
- * This command line has no host to verify a signature, so its reports say "operator_statement" and can
- * never qualify a model. A host program calls `openRun` with its own policy engine instead.
+ * Real models are run by `npm run first-run` with the host's policy engine and signed approvals.
  * The report goes to standard output. Keep the configuration out of Git: it contains local paths.
  */
 import { spawn } from 'node:child_process';
@@ -13,7 +11,6 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AxalError, compileSchema, digestOf, isUtc, nowUtc, openDatabase, systemClock, type Clock, type Database, type Sha256Digest } from '#shared';
 import { loadPolicy } from '../../security/index.ts';
-import { LlamaCppAdapter, localTransport, MlxAdapter } from '../../adapters/local/index.ts';
 import type { ModelAdapter } from '../../src/inference/index.ts';
 import { BudgetLedger, energyRate, hardwareRate, rateCardDigest, type RateCard } from '../../src/ledger/index.ts';
 import { loadTiers, modelBytesAllowed, peakBytes, type Tiers } from '../hardware/plan.ts';
@@ -21,7 +18,7 @@ import { hostSampler } from '../hardware/sampler.ts';
 import { systemExec, systemRead } from '../hardware/inventory.ts';
 import { scorecard } from '../qualification/index.ts';
 import { authorizeBench, BENCH_PROJECT, BENCH_REPOSITORY, gitRevision, scopeDigest, scopeModels, scopeTask, type AuthorityOptions, type BenchScope } from './authority.ts';
-import { openBenchBudget, PLAN_ALL } from './budget.ts';
+import { PLAN_ALL } from './budget.ts';
 import { blockers, bytesOf, digestOfArtifact, entryFor, loadCatalogue, modelOf, runtimeOf, type Artifact, type Catalogue } from './catalogue.ts';
 import { assess, runBenchmark, type BenchOptions, type BenchPlan, type BenchReport, type HostSample, type Subject } from './harness.ts';
 import { runRetrieval, type RetrievalReport } from './retrieval.ts';
@@ -113,24 +110,25 @@ export function draftScope(c: RunConfig, catalogue: Catalogue, tiers: Tiers, at:
 
 export type RunHost = {
   machine: Machine; sample: () => HostSample; clock: Clock; monotonicMs: () => number; every?: BenchOptions['every']; catalogue: Catalogue; tiers: Tiers;
-  /** Only a program that holds the host's policy engine can give this. The command line never does. */
+  /** Only a program that holds the host's policy engine can give this. */
   authority?: Pick<AuthorityOptions, 'verifier' | 'approval' | 'policyVersion' | 'revision'>;
   /** Where the ledger lives. Keep it when a report has to be confirmed later. */ db?: Database;
 };
 /** Sets up a run. With an approval, everything is verified before the first adapter is made. */
 export async function openRun(c: RunConfig, host: RunHost, signal: AbortSignal): Promise<BenchOptions> {
   const { clock, catalogue, tiers, machine } = host;
-  let revision: string | null = null;
-  try { revision = host.authority?.revision().sha ?? null; } catch { throw new AxalError('AUTHORITY_UNAVAILABLE', 'the checked out commit is unknown'); }
-  const authority = host.authority && authorizeBench({ ...host.authority, clock }, draftScope(c, catalogue, tiers, { totalBytes: host.sample().totalBytes, sourceSha: revision!, clock }));
+  const signed = host.authority;
+  if (!signed) throw new AxalError('AUTHORIZATION_NOT_VERIFIED', 'a measured run needs a signed host approval');
+  let revision: string;
+  try { revision = signed.revision().sha; } catch { throw new AxalError('AUTHORITY_UNAVAILABLE', 'the checked out commit is unknown'); }
+  const authority = authorizeBench({ ...signed, clock }, draftScope(c, catalogue, tiers, { totalBytes: host.sample().totalBytes, sourceSha: revision, clock }));
   const p = await prepare(c, catalogue, tiers, machine, clock, signal);
-  const policyVersion = host.authority?.policyVersion ?? 'policy-operator';
-  const ledger = new BudgetLedger(host.db ?? openDatabase(':memory:', { clock }), { project: BENCH_PROJECT, policyVersion, clock, isAuthentic: (d) => (host.authority ? host.authority.verifier.isAuthentic(d) : d.actor.id === c.approval.approver) });
+  const ledger = new BudgetLedger(host.db ?? openDatabase(':memory:', { clock }), { project: BENCH_PROJECT, policyVersion: signed.policyVersion, clock, isAuthentic: (d) => signed.verifier.isAuthentic(d) });
   ledger.addRateCard(p.rateCard);
   return {
-    plan: planOf(c), subjects: p.subjects, machine: { profile: c.profile, origin: 'measured' }, authorization: 'operator_statement', ...(authority ? { authority } : {}), modelBytesAllowed: p.modelBytes,
+    plan: planOf(c), subjects: p.subjects, machine: { profile: c.profile, origin: 'measured' }, authorization: 'operator_statement', authority, modelBytesAllowed: p.modelBytes,
     mayRun: (e) => e.license.decisionId !== null && nowUtc(clock) < c.approval.expiresAt && (e.license.expiresAt === null || nowUtc(clock) < e.license.expiresAt), ledger,
-    taskId: authority ? authority.open(ledger) : openBenchBudget(ledger, clock, { name: c.seed, maxCostMicros: c.approval.maxCostMicros, approver: c.approval.approver, policyVersion, sourceSha: '0'.repeat(40) }),
+    taskId: authority.open(ledger),
     sample: host.sample, ...(host.every ? { every: host.every } : {}), ...(c.build ? { startBuild: buildLoop(c.build) } : {}), clock, monotonicMs: host.monotonicMs,
   };
 }
@@ -168,22 +166,18 @@ async function main(args: readonly string[]): Promise<void> {
   process.once('SIGINT', () => signal.abort());
   let options: BenchOptions;
   if (args[0] === '--synthetic' && args.length === 1) { const s = syntheticBench(); options = { ...s, subjects: [...s.subjects, ...s.retrieval] }; }
-  else if ((args[0] === '--config' || args[0] === '--preflight') && args.length === 2) {
+  else if (args[0] === '--config') throw new AxalError('AUTHORIZATION_NOT_VERIFIED', 'use npm run first-run for an approved measured run');
+  else if (args[0] === '--preflight' && args.length === 2) {
     const c = parseConfig(JSON.parse(readFileSync(args[1]!, 'utf8')));
     const tiers = loadTiers();
     const catalogue = loadCatalogue();
     const sample = hostSampler(process.platform, systemExec, systemRead, c.powerLog ?? null);
-    if (args[0] === '--preflight') {
-      const r = gitRevision(fileURLToPath(new URL('../..', import.meta.url)));
-      const scope = draftScope(c, catalogue, tiers, { totalBytes: sample().totalBytes, sourceSha: r.sha, clock: systemClock });
-      const refusals = [!r.clean && 'SOURCE_DIRTY', 'APPROVAL_NOT_SIGNED'].filter((x) => x !== false);
-      console.log(JSON.stringify({ ready: false, refusals, scopeDigest: scopeDigest(scope), scope, taskToSign: scopeTask(scope, { policyVersion: loadPolicy().version, createdAt: nowUtc(systemClock) }) }, null, 2));
-      return;
-    }
-    const roleOf = (id: string): string | undefined => { const a = catalogue.artifacts.find((x) => x.id === id); return a && modelOf(catalogue, a).role; };
-    const adapterFor: Machine['adapterFor'] = (s) => (s.mlx ? new MlxAdapter({ ...s.mlx, contextTokens: s.contextTokens }) : new LlamaCppAdapter({ transport: localTransport({ socketPath: s.llamaCpp!.socketPath }), weightFiles: [s.llamaCpp!.weightFile], mode: roleOf(s.artifactId) === 'embedding' ? 'embedding' : roleOf(s.artifactId) === 'reranker' ? 'reranking' : 'chat' }));
-    options = await openRun(c, { machine: { totalBytes: sample().totalBytes, adapterFor }, sample, clock: systemClock, monotonicMs: () => performance.now(), every: (work) => { const t = setInterval(work, 1000); return () => clearInterval(t); }, catalogue, tiers }, signal.signal);
-  } else throw new AxalError('CONFIG_INVALID', 'use --synthetic, --preflight <file> or --config <file>');
+    const r = gitRevision(fileURLToPath(new URL('../..', import.meta.url)));
+    const scope = draftScope(c, catalogue, tiers, { totalBytes: sample().totalBytes, sourceSha: r.sha, clock: systemClock });
+    const refusals = [!r.clean && 'SOURCE_DIRTY', 'APPROVAL_NOT_SIGNED'].filter((x) => x !== false);
+    console.log(JSON.stringify({ ready: false, refusals, scopeDigest: scopeDigest(scope), scope, taskToSign: scopeTask(scope, { policyVersion: loadPolicy().version, createdAt: nowUtc(systemClock) }) }, null, 2));
+    return;
+  } else throw new AxalError('CONFIG_INVALID', 'use --synthetic or --preflight <file>');
   try {
     const { report, retrieval } = await runBoth(options, signal.signal);
     console.log(JSON.stringify({ report, retrieval, assessment: report.summary.map((s) => ({ modelId: s.modelId, contextTokens: s.contextTokens, parallel: s.parallel, build: s.build, reasons: assess(report, s) })),
