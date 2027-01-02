@@ -230,7 +230,7 @@ const { graph } = await bench.build(tree, { conventions });
 const options = { graph, source: blobsOf(tree) };
 const of = async (name: string): Promise<RowTie> => (await rowTies(await traceWorkflow({ method: 'POST', path: `/api/research/10/answers/1/${name}` }, options), options)).rows.at(-1)!;
 /** Near misses that are still called held, each with its reason in docs/workflows/VALUES.md. One that gets better has to leave this list. */
-const LIMITS = ['bookmarkSub', 'loopEmpty', 'memberElsewhere', 'keptLate'];
+const LIMITS = ['bookmarkSub', 'loopEmpty', 'keptLate'];
 
 test('held with complete evidence is said only where the source shows it', async () => {
   const got: string[] = [], missed: string[] = [], sure: string[] = [];

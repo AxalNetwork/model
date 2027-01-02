@@ -149,13 +149,13 @@ The [tests](../../src/workflows/map/test/values.test.ts) pair constructs with a 
 - **Any relation counts.** `id IN (SELECT answer_id FROM votes WHERE user_id = ?)` holds the row, although anybody may be able to vote. Which tables give a right is not known here. This is the one near miss of the 82 that is still `held` with complete evidence, and a test pins it.
 - **A check in the same branch as its write** is not joined with that write, so such a row is open and not `held`.
 - **Two rights in one test**, as in `!isOwner && !isMember`, hold the row only if both look at the same record.
-- **A helper that can answer with 401 is taken for the sign-in when what it returns cannot be followed**, also if it was asked for another person.
+- **A database-returning 401 helper can still be mistaken for sign-in.** The returned row needs separate evidence that it represents the authenticated actor. Opaque returns and arguments at unread call sites stay unknown.
 - **A refusal inside a loop is taken to run.** With an empty list it does not.
 - **A promise that is kept in a name and awaited only after the write** counts as awaited, so its refusal comes too late and is not noticed.
 - **A right is known by its name.** Staff words and names such as `canEdit` are taken at their word when they are given the record; what they do is not read here. Any other field, role or call that exempts somebody leaves the row open, also where it is a real right.
 - **A checked row that is changed in a `finally` or a `catch`** is open when anything before it there can refuse, also if the check stood earlier.
 
-`bookmarkSub`, `loopEmpty`, `memberElsewhere` and `keptLate` in the test are the known forms that are still `held` with complete evidence. The test fails when one of them gets better. **The list is not proven to be full**: each review so far has found further forms.
+`bookmarkSub`, `loopEmpty` and `keptLate` in the test are known forms still labelled `held` with complete evidence. `memberElsewhere` now stays open because its successful return is opaque. Each review can discover further cases.
 
 ## Limits of the method
 

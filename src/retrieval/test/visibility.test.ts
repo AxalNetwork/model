@@ -143,3 +143,20 @@ test('ten thousand files are looked at in well under a second', () => {
   assert.equal(s.hasCode(of()), true); assert.equal(s.hasCode(of(), 'src/none.ts'), false);
   const ms = performance.now() - t; assert.ok(ms < 1000, `${Math.round(ms)} ms`);
 });
+
+test('a tree does not disclose suspended or potentially withdrawn files outside the index', () => {
+  const rows = [row('src/open.ts')];
+  const paths = ['src/open.ts', 'assets/held.py'];
+  const suspended = index(rows);
+  suspended.putTree({ ...LIST, paths }, CTX);
+  suspended.suspend(['assets/held.py'], NOW);
+  assert.deepEqual(['assets/held.py', 'assets/absent.py', 'src/open.ts'].map((name) => suspended.codePath(of(), name)), ['unknown', 'unknown', 'present']);
+  suspended.close();
+
+  const withdrawn = index(rows);
+  withdrawn.putTree({ ...LIST, paths }, CTX);
+  const ledger = appendRevocation([], { sourceKey: 'src_copied_bytes', contentDigest: sha256('synthetic blob'), uses: ['retrieval'],
+    reason: 'synthetic withdrawal', actor: 'owner', at: '2026-01-15T11:59:00Z' });
+  assert.deepEqual(['assets/held.py', 'assets/absent.py', 'src/open.ts'].map((name) => withdrawn.codePath(of({ ledger }), name)), ['unknown', 'unknown', 'present']);
+  withdrawn.close();
+});

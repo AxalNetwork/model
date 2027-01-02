@@ -202,7 +202,8 @@ export function extractTypeScript(text: string, language: string, listener: List
   }
 
   /** What an identifier means here: a symbol of this file, an import, or null for locals, parameters and globals. */
-  function resolve(identifier: ts.Identifier): FactTarget | null {
+  function resolve(identifier: ts.Identifier, depth = 0): FactTarget | null {
+    if (depth > 6) return null;
     let symbol: ts.Symbol | undefined;
     try {
       symbol = ts.isShorthandPropertyAssignment(identifier.parent) ? checker.getShorthandAssignmentValueSymbol(identifier.parent)
@@ -211,22 +212,37 @@ export function extractTypeScript(text: string, language: string, listener: List
     for (const declaration of symbol?.declarations ?? []) {
       const imported = importOf.get(declaration);
       if (imported) return { ...imported };
+      if (ts.isVariableDeclaration(declaration) && (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const)) {
+        const initializer = unwrap(declaration.initializer);
+        const imp = moduleValue(initializer);
+        if (imp !== null) return { imp, name: '*' };
+        if (initializer && ts.isIdentifier(initializer)) {
+          const target = resolve(initializer, depth + 1);
+          if (target) return target;
+        }
+      }
+      // A plain const destructure of an imported namespace binds the named export.
+      if (ts.isBindingElement(declaration) && !declaration.initializer && !declaration.dotDotDotToken &&
+        ts.isObjectBindingPattern(declaration.parent) && ts.isVariableDeclaration(declaration.parent.parent) &&
+        (ts.getCombinedNodeFlags(declaration.parent.parent) & ts.NodeFlags.Const) && ts.isIdentifier(declaration.name)) {
+        const name = nameOf(declaration.propertyName ?? declaration.name);
+        const initializer = unwrap(declaration.parent.parent.initializer);
+        const imp = moduleValue(initializer);
+        if (name !== null && imp !== null) return { imp, name };
+        const namespace = initializer && ts.isIdentifier(initializer) ? resolve(initializer, depth + 1) : null;
+        if (name !== null && namespace && 'imp' in namespace && namespace.name === '*' && !namespace.members) return { imp: namespace.imp, name };
+      }
       const index = declared.get(declaration);
       if (index !== undefined) return { local: index };
-    }
-    // `const { helper } = await import('./x.js')`: the local name stands for the export.
-    const first = symbol?.declarations?.[0];
-    if (first && ts.isBindingElement(first) && ts.isObjectBindingPattern(first.parent) && ts.isVariableDeclaration(first.parent.parent)) {
-      const imp = importedModule(first.parent.parent.initializer);
-      if (imp !== null) return { imp, name: (first.propertyName ?? first.name).getText() };
-    }
-    if (first && ts.isVariableDeclaration(first)) {
-      const imp = importedModule(first.initializer);
-      if (imp !== null) return { imp, name: '*' };
     }
     return null;
   }
   const dynamicImports = new Map<ts.Node, number>();
+  function moduleValue(value: ts.Expression | undefined): number | null {
+    // A bare import still names a dependency, and its result is a promise.
+    if (value && ts.isCallExpression(value) && value.expression.kind === ts.SyntaxKind.ImportKeyword) return null;
+    return importedModule(value);
+  }
   function importedModule(node: ts.Expression | undefined): number | null {
     const value = unwrap(node);
     const call = value && ts.isAwaitExpression(value) ? unwrap(value.expression) : value;
@@ -605,6 +621,25 @@ export function extractTypeScript(text: string, language: string, listener: List
 
   /** Every use of a name in this file, by the symbol it means. */
   let usesOf: Map<ts.Symbol, ts.Identifier[]> | null = null;
+  function sitesOf(name: ts.Identifier): readonly ts.Identifier[] {
+    if (!usesOf) {
+      usesOf = new Map();
+      const visit = (node: ts.Node): void => {
+        if (ts.isIdentifier(node)) {
+          const symbol = ts.isShorthandPropertyAssignment(node.parent) ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node);
+          if (symbol) {
+            const uses = usesOf!.get(symbol);
+            if (uses) uses.push(node);
+            else usesOf!.set(symbol, [node]);
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+    }
+    const symbol = checker.getSymbolAtLocation(name);
+    return symbol ? usesOf.get(symbol) ?? [] : [];
+  }
   /**
    * Every call of a small helper around a request, such as `write('/settings', 'PUT', body)`. Null when the helper
    * is exported, is passed on as a value, or has no name: then some of its callers cannot be seen from this file.
@@ -613,13 +648,7 @@ export function extractTypeScript(text: string, language: string, listener: List
     const name = ts.isFunctionDeclaration(helper) ? helper.name : ts.isVariableDeclaration(helper.parent) && ts.isIdentifier(helper.parent.name) && (ts.getCombinedNodeFlags(helper.parent) & ts.NodeFlags.Const) ? helper.parent.name : undefined;
     const statement = ts.isFunctionDeclaration(helper) ? helper : helper.parent?.parent?.parent;
     if (!name || !statement || (ts.canHaveModifiers(statement) && ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword))) return null;
-    if (!usesOf) {
-      usesOf = new Map();
-      const visit = (node: ts.Node): void => { if (ts.isIdentifier(node)) { const symbol = ts.isShorthandPropertyAssignment(node.parent) ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node); if (symbol) usesOf!.set(symbol, [...(usesOf!.get(symbol) ?? []), node]); } ts.forEachChild(node, visit); };
-      visit(source);
-    }
-    const symbol = checker.getSymbolAtLocation(name);
-    const uses = (symbol ? usesOf.get(symbol) ?? [] : []).filter((use) => use !== name);
+    const uses = sitesOf(name).filter((use) => use !== name);
     if (!uses.length || uses.length > 60 || !uses.every((use) => ts.isCallExpression(use.parent) && use.parent.expression === use)) return null;
     return uses.map((use) => use.parent as ts.CallExpression);
   }
@@ -640,12 +669,77 @@ export function extractTypeScript(text: string, language: string, listener: List
   }
 
   /** A conditional that changes only the query cannot change the matching Hono pathname. */
-  function queryChoice(condition: ts.Expression | undefined): string | null {
+  function queryChoice(condition: ts.Expression | undefined, depth = 0): string | null {
+    if (depth > 6) return null;
+    if (condition && ts.isIdentifier(condition)) {
+      const declaration = checker.getSymbolAtLocation(condition)?.declarations?.[0];
+      return declaration && ts.isVariableDeclaration(declaration) && (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const)
+        ? queryChoice(unwrap(declaration.initializer), depth + 1) : null;
+    }
     if (!condition || !ts.isConditionalExpression(condition)) return null;
     const yes = evaluate(condition.whenTrue)?.split('?', 1)[0];
     const no = evaluate(condition.whenFalse)?.split('?', 1)[0];
     // Relative URLs that begin with //, other origins and paths with holes stay unresolved.
     return yes && yes === no && /^\/(?!\/)[\w~.-]+(?:\/[\w~.-]+)*\/?$/.test(yes) ? yes : null;
+  }
+
+  /** A direct throwing guard restricts a later request to a literal list of path segments. */
+  function guardedPaths(argument: ts.Expression, call: ts.Node): string[] | null {
+    let statement = call;
+    while (!ts.isStatement(statement)) statement = statement.parent;
+    if (!ts.isReturnStatement(statement) || unwrap(statement.expression) !== call || !ts.isBlock(statement.parent) ||
+      !ts.isTemplateExpression(argument)) return null;
+    const previous = statement.parent.statements[statement.parent.statements.indexOf(statement as ts.Statement) - 1];
+    if (!previous || !ts.isIfStatement(previous) || previous.elseStatement) return null;
+    const stops = ts.isBlock(previous.thenStatement) && previous.thenStatement.statements.length === 1
+      ? previous.thenStatement.statements[0] : previous.thenStatement;
+    const condition = unwrap(previous.expression);
+    if (!stops || !ts.isThrowStatement(stops) || !condition || !ts.isPrefixUnaryExpression(condition) || condition.operator !== ts.SyntaxKind.ExclamationToken) return null;
+    const check = unwrap(condition.operand);
+    if (!check || !ts.isCallExpression(check) || !ts.isPropertyAccessExpression(check.expression) || check.arguments.length !== 1) return null;
+    const [arg] = check.arguments;
+    if (!arg || !ts.isIdentifier(arg)) return null;
+    const parameter = checker.getSymbolAtLocation(arg)?.declarations?.[0];
+    if (!parameter || !ts.isParameter(parameter) || bound.has(parameter)) return null;
+    const uses = sitesOf(arg).filter((use) => use !== parameter.name && use !== arg &&
+      !(use.getStart(source) >= stops.getStart(source) && use.getEnd() <= stops.getEnd()));
+    if (!uses.length || !uses.every((use) => ts.isTemplateSpan(use.parent) && use.parent.parent === argument && use.parent.expression === use)) return null;
+    let list = unwrap(check.expression.expression);
+    const method = check.expression.name.text;
+    if (method !== 'includes' && method !== 'has') return null;
+    if (list && ts.isIdentifier(list)) {
+      const declaration = checker.getSymbolAtLocation(list)?.declarations?.[0];
+      if (!declaration || !ts.isVariableDeclaration(declaration) || !(ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const)) return null;
+      if (method === 'includes') {
+        const frozen = declaration.initializer;
+        if (!frozen || !ts.isCallExpression(frozen) || !ts.isPropertyAccessExpression(frozen.expression) ||
+          !ts.isIdentifier(frozen.expression.expression) || frozen.expression.expression.text !== 'Object' ||
+          checker.getSymbolAtLocation(frozen.expression.expression) || frozen.expression.name.text !== 'freeze' || frozen.arguments.length !== 1) return null;
+        list = unwrap(frozen.arguments[0]);
+      } else {
+        // A Set is mutable. Accept it only if it never leaves the file and every use only tests membership.
+        const set = unwrap(declaration.initializer);
+        if (isExported(declaration.parent.parent) || !set || !ts.isNewExpression(set) || !ts.isIdentifier(set.expression) ||
+          set.expression.text !== 'Set' || checker.getSymbolAtLocation(set.expression) || set.arguments?.length !== 1 ||
+          !sitesOf(list).every((use) => use === declaration.name || (ts.isPropertyAccessExpression(use.parent) &&
+            use.parent.expression === use && use.parent.name.text === 'has' &&
+            ts.isCallExpression(use.parent.parent) && use.parent.parent.expression === use.parent))) return null;
+        list = unwrap(set.arguments[0]);
+      }
+    } else if (method !== 'includes') return null;
+    if (!list || !ts.isArrayLiteralExpression(list) || !list.elements.length || list.elements.length > 8) return null;
+    const choices = list.elements.map((item) => ts.isStringLiteralLike(item) && /^[\w~-]+$/.test(item.text) ? item.text : null);
+    if (choices.some((text) => text === null)) return null;
+    const paths = new Set<string>();
+    try {
+      for (const choice of choices) {
+        bound.set(parameter, choice!);
+        const text = evaluate(argument);
+        if (text === null) return null;
+        paths.add(text);
+      }
+    } finally { bound.delete(parameter); }
+    return paths.size > 1 ? [...paths].sort() : null;
   }
 
   function urlCall(callee: FactTarget | 'fetch', argument: ts.Expression, options: ts.Expression | undefined, node: ts.Node, fixed: string | null = null): void {
@@ -663,7 +757,7 @@ export function extractTypeScript(text: string, language: string, listener: List
       if (!prefix.includes('?')) facts.wrappers.push({ symbol: own.symbol, via: callee, prefix, param: own.index, method: fixed ?? wrapperMethod(options, own.symbol), ...rest });
     }
     if (url !== null && (/^(?:\/|https?:\/\/)/.test(url) || (callee === 'fetch' && !own)) && !(own && (url === HOLE || /^\/?(?:api)?\/?\u0001$/.test(url)))) {
-      const options_ = url.includes(HOLE) ? variants(argument) : null;
+      const options_ = url.includes(HOLE) ? guardedPaths(argument, node) ?? variants(argument) : null;
       const sites = url.includes(HOLE) || method === null ? perCaller(argument, options, node, fixed) : null;
       facts.urlCalls.push({ callee, url, method, by, span: span(node), ...rest, ...(options_ ? { alternatives: options_ } : {}), ...(sites ? { sites } : {}) });
     }
@@ -687,13 +781,6 @@ export function extractTypeScript(text: string, language: string, listener: List
     if (expression) look(expression);
     return found;
   }
-  /** True when every value an expression can have is an object literal that sets no method. */
-  function withoutMethod(expression: ts.Expression): boolean {
-    const value = unwrap(expression)!;
-    if (ts.isConditionalExpression(value)) return withoutMethod(value.whenTrue) && withoutMethod(value.whenFalse);
-    if (ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return withoutMethod(value.right);
-    return ts.isObjectLiteralExpression(value) && value.properties.every((item) => (ts.isSpreadAssignment(item) ? withoutMethod(item.expression) : item.name !== undefined && !ts.isComputedPropertyName(item.name) && nameOf(item.name) !== 'method'));
-  }
   /** Where a request helper takes its method from. The caller's body is not its options, so an unclear case stays unknown. */
   function wrapperMethod(options: ts.Expression | undefined, symbol: number): WrapperMethod {
     let value = unwrap(options);
@@ -709,12 +796,14 @@ export function extractTypeScript(text: string, language: string, listener: List
     for (const property of value.properties) {
       if (ts.isSpreadAssignment(property)) {
         // `...(headers ? { headers } : {})` cannot change the method.
-        if (withoutMethod(property.expression)) continue;
+        if (methodOverride(property.expression) === undefined) continue;
         const own: ReturnType<typeof parameterIn> = from === 'GET' ? parameterIn(property.expression, symbol) : null;
         from = own ? { options: own.index } : null;
         continue;
       }
-      if (!property.name || nameOf(property.name) !== 'method') continue;
+      const name = property.name ? optionName(property.name) : null;
+      if (name === null) { from = null; continue; }
+      if (name !== 'method') continue;
       const text = ts.isPropertyAssignment(property) ? evaluate(property.initializer) : null;
       if (text !== null && !text.includes(HOLE)) { from = text.toUpperCase(); continue; }
       const source = ts.isPropertyAssignment(property) ? unwrap(property.initializer)! : ts.isShorthandPropertyAssignment(property) ? property.name : undefined;
@@ -741,19 +830,53 @@ export function extractTypeScript(text: string, language: string, listener: List
     }
     try { return methodIn(value); } finally { for (const parameter of set) bound.delete(parameter); }
   }
-  function methodIn(value: ts.Expression): string | null {
-    // `opts?.id ? { headers } : {}` sets no method on either side.
-    if (!ts.isObjectLiteralExpression(value)) return withoutMethod(value) ? 'GET' : null;
-    let spread = false;
+  function optionName(name: ts.PropertyName): string | null {
+    if (!ts.isComputedPropertyName(name)) return nameOf(name);
+    const key = evaluate(name.expression);
+    return key !== null && !key.includes(HOLE) ? key : null;
+  }
+  /** undefined means every property leaves the method alone. */
+  function methodOverride(expression: ts.Expression, depth = 0): string | null | undefined {
+    if (depth > 6) return null;
+    const value = unwrap(expression)!;
+    if (ts.isConditionalExpression(value)) {
+      const yes = methodOverride(value.whenTrue, depth + 1);
+      const no = methodOverride(value.whenFalse, depth + 1);
+      return yes === no ? yes : null;
+    }
+    if (ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+      return methodOverride(value.right, depth + 1) === undefined ? undefined : null;
+    }
+    if (ts.isCallExpression(value) && ts.isIdentifier(value.expression)) {
+      // Some option helpers only add headers. Read the actual return shape from a local const.
+      const declaration = checker.getSymbolAtLocation(value.expression)?.declarations?.[0];
+      if (!declaration || !ts.isVariableDeclaration(declaration) || !(ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const)) return null;
+      const helper = unwrap(declaration.initializer);
+      if (!helper || !ts.isArrowFunction(helper)) return null;
+      const body = helper.body;
+      const returns = ts.isBlock(body) ? body.statements.length === 1 && ts.isReturnStatement(body.statements[0]!) ? body.statements[0].expression : undefined : body;
+      return returns && methodOverride(returns, depth + 1) === undefined ? undefined : null;
+    }
+    if (!ts.isObjectLiteralExpression(value)) return null;
+    let method: string | null | undefined;
     for (const property of value.properties) {
-      if (ts.isSpreadAssignment(property)) spread = true;
-      const name = property.name ? nameOf(property.name as ts.PropertyName) : null;
+      if (ts.isSpreadAssignment(property)) {
+        const override = methodOverride(property.expression, depth + 1);
+        if (override !== undefined) method = override;
+        continue;
+      }
+      const name = property.name ? optionName(property.name) : null;
+      if (name === null) { method = null; continue; }
       if (name !== 'method') continue;
       const short = ts.isShorthandPropertyAssignment(property) ? checker.getShorthandAssignmentValueSymbol(property)?.declarations?.[0] : undefined;
       const text = ts.isPropertyAssignment(property) ? evaluate(property.initializer) : short ? bound.get(short) ?? null : null;
-      return text && !text.includes(HOLE) ? text.toUpperCase() : null;
+      method = text && !text.includes(HOLE) ? text.toUpperCase() : null;
     }
-    return spread && !withoutMethod(value) ? null : 'GET';
+    return method;
+  }
+  function methodIn(value: ts.Expression): string | null {
+    const override = methodOverride(value);
+    return override === undefined ? 'GET' : override;
   }
 
   function tool(object: ts.ObjectLiteralExpression): void {
