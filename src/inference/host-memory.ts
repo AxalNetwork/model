@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readlinkSync } from 'node:fs';
-import { AxalError, nowUtc, type Clock, type Database } from '#shared';
+import { AxalError, digestOf, nowUtc, type Clock, type Database } from '#shared';
 import type { ModelAdapter } from './contract.ts';
 import type { ModelEntry } from './registry.ts';
 
@@ -37,7 +37,7 @@ export type HostResident = {
 };
 /** One charge. Releasing it says: the runtime has really ended. */
 export type HostTicket = { readonly id: number; release(): void };
-type Holder = { id: number; count: number };
+type Holder = { id: number; count: number; modelDigest: string };
 
 const MIGRATIONS = [{ id: 1, name: 'residents', sql: `
 CREATE TABLE host (one INTEGER PRIMARY KEY CHECK (one = 1), host_id TEXT NOT NULL, capacity INTEGER NOT NULL CHECK (capacity > 0)) STRICT;
@@ -76,7 +76,8 @@ export class HostMemory {
 
   /** Would this model fit if those charges ended? Nothing is reserved, and `claim` asks again. */
   fits(entry: ModelEntry, adapter: ModelAdapter, without: readonly HostTicket[] = []): boolean {
-    if (this.#mine.has(adapter) || this.#external(entry, adapter)) return true;
+    if (this.#whole()) return false;
+    if (this.#local(entry, adapter) || this.#external(entry, adapter)) return true;
     const less = without.reduce((n, t) => n + Number(this.#db.get('SELECT bytes FROM resident WHERE id = ?', [t.id])?.['bytes'] ?? 0), 0);
     return this.usedBytes() - less + entry.memory.peakBytes <= this.#o.capacityBytes;
   }
@@ -94,12 +95,13 @@ export class HostMemory {
     return this.#db.transaction(() => {
       for (const t of ended) t.release();
       this.#intact();
-      const mine = this.#mine.get(adapter);
+      if (this.#whole()) return 'INSUFFICIENT_MEMORY';
+      const mine = this.#local(entry, adapter);
       if (mine) { mine.count += 1; return this.#ticket(adapter, mine); }
       const there = this.#external(entry, adapter);
       if (!there && this.usedBytes() + entry.memory.peakBytes > this.#o.capacityBytes) return 'INSUFFICIENT_MEMORY';
       const id = there ?? this.#insert(adapter.managed ? 'managed' : 'external', adapter.managed ? null : adapter.residence ?? null, entry.id, entry.weightsDigest, entry.memory.peakBytes);
-      const held = { id, count: 1 }; this.#mine.set(adapter, held);
+      const held = { id, count: 1, modelDigest: digestOf(entry) }; this.#mine.set(adapter, held);
       return this.#ticket(adapter, held);
     });
   }
@@ -120,7 +122,7 @@ export class HostMemory {
     return this.#db.transaction(() => {
       const allowed = new Set(own.flatMap((a) => a.residence ?? []));
       const rows = this.#db.all('SELECT residence, bytes FROM resident');
-      if (rows.some((r) => !allowed.has(String(r['residence'])))) return 'INSUFFICIENT_MEMORY';
+      if (rows.some((r) => typeof r['residence'] !== 'string' || !allowed.has(r['residence']))) return 'INSUFFICIENT_MEMORY';
       const id = this.#insert('whole', null, label, 'none', this.#o.capacityBytes - rows.reduce((n, r) => n + Number(r['bytes']), 0));
       return { id, release: () => { this.#db.run('DELETE FROM resident WHERE id = ?', [id]); } };
     });
@@ -158,9 +160,15 @@ export class HostMemory {
     if (adapter.managed || !adapter.residence) return null;
     const r = this.#db.get('SELECT id, model_id, weights, bytes FROM resident WHERE residence = ?', [adapter.residence]);
     if (!r) return null;
-    if (r['weights'] !== entry.weightsDigest || r['bytes'] !== entry.memory.peakBytes) throw new AxalError('HOST_CONFLICT', 'another model is charged for this runtime');
+    if (r['model_id'] !== entry.id || r['weights'] !== entry.weightsDigest || r['bytes'] !== entry.memory.peakBytes) throw new AxalError('HOST_CONFLICT', 'another model is charged for this runtime');
     return Number(r['id']);
   }
+  #local(entry: ModelEntry, adapter: ModelAdapter): Holder | undefined {
+    const held = this.#mine.get(adapter);
+    if (held && held.modelDigest !== digestOf(entry)) throw new AxalError('HOST_CONFLICT', 'another model is charged for this adapter');
+    return held;
+  }
+  #whole(): boolean { return this.#db.get("SELECT 1 FROM resident WHERE kind = 'whole' LIMIT 1") !== undefined; }
   /** Somebody else who edits or replaces the file would let two models into the same memory. */
   #intact(): void {
     for (const h of this.#mine.values()) if (!this.#db.get('SELECT id FROM resident WHERE id = ?', [h.id])) throw new AxalError('HOST_CONFLICT', 'a charge of this program is missing from the file');

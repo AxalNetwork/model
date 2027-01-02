@@ -83,6 +83,27 @@ test('the source is slow at the last check, and the same id then holds something
   }
 });
 
+test('streaming stops on a qualification change, and delayed adapter callbacks stay closed', async () => {
+  const e = entry('a'), model = new SyntheticModel(e, () => 'one two'), chat = model.chat.bind(model);
+  const g = gateway({ models: [{ entry: e, adapter: model }] });
+  const seen: string[] = [];
+  let delayed: (() => void) | undefined;
+  model.chat = (r, s, say) => {
+    delayed = () => say?.('late');
+    let first = true;
+    return chat(r, s, (piece) => { if (!first) disqualify(g); first = false; say?.(piece); });
+  };
+  assert.equal(code(await g.gw.run(g.request(), undefined, (piece) => seen.push(piece))), 'UNQUALIFIED');
+  assert.deepEqual(seen, ['one ']);
+
+  const clean = new SyntheticModel(e, () => 'complete'), good = gateway({ models: [{ entry: e, adapter: clean }] });
+  const complete = clean.chat.bind(clean);
+  clean.chat = (r, s, say) => { delayed = () => say?.('late'); return complete(r, s, say); };
+  assert.equal(code(await good.gw.run(good.request(), undefined, (piece) => seen.push(piece))), 'completed');
+  delayed?.();
+  assert.deepEqual(seen, ['one ', 'complete']);
+});
+
 test('a runtime that returns nonsense fails, and its reservation does not stay open', async () => {
   const good: ChatResult = { text: 'answer', finishReason: 'stop', usage: { inputTokens: 5, cachedInputTokens: 0, outputTokens: 1 }, timeToFirstTokenMs: 0, peakMemoryBytes: null };
   const bad: unknown[] = [undefined, null, {}, { ...good, text: undefined }, { ...good, text: 7 }, { ...good, finishReason: 'crashed' }, { ...good, usage: null }];

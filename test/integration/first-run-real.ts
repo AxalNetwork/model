@@ -53,6 +53,10 @@ try {
     model: (c, clock) => { const x = local.model(c, clock); f.entry = x.entry; return x; },
   };
   Object.assign(f.runtime, runtime);
+  const memoryHome = join(f.top, 'host-memory');
+  mkdirSync(memoryHome, { mode: 0o700 });
+  const host = f.host.bind(f);
+  f.host = (options = {}) => host({ testMemoryHome: memoryHome, ...options });
   // The local runtime reads the time of the computer, so the test keys and the approvals start from there too.
   f.w.clock.advance(systemClock.nowMs() - f.w.clock.nowMs());
   const s = f.settings as { request: Record<string, unknown> } & Record<string, unknown>;
