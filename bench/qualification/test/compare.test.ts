@@ -62,6 +62,20 @@ test('another split, a changed report, missing runs and swapped trials are refus
   assert.deepEqual(compare({ ...x, challenger: x.incumbent }).reasons, ['PLAN_MISMATCH']);
 });
 
+test('a re-digested report cannot carry incomplete work as an acceptance', () => {
+  const m = manifest();
+  const x = input(m, {}, cheap);
+  for (const status of ['interrupted', 'skipped', 'ungraded']) {
+    const trials = x.challenger.trials.map((trial, index) => index === 0 ? { ...trial, status } : trial);
+    const { digest: _, ...original } = x.challenger.report;
+    const body = { ...original, trialsDigest: digestOf(trials) };
+    const challenger = { trials, report: { ...body, digest: digestOf(body) } };
+    const r = compare({ ...x, challenger, review: accept(m, x.incumbent, challenger) });
+    assert.equal(r.outcome, 'defer');
+    assert.ok(r.reasons.includes('TRIALS_MISMATCH'));
+  }
+});
+
 test('without valid rights there is no promotion, also when the check is unavailable', () => {
   const m = manifest();
   const expired = pin('new', { rights: [{ ...m.challenger.rights[0]!, expiresAt: NOW }] });

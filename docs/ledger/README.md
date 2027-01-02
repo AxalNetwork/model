@@ -81,5 +81,15 @@ for p99.
 - The hash chain finds edits and gaps. It cannot show that the end was cut off, or that somebody rebuilt
   the whole file. Store the `head` from `verify()` elsewhere.
 - A provider can charge more than an estimate. The ledger then stops the task, but cannot undo the charge.
-- Limits apply per root task. There is no programme-wide monthly limit yet.
+- Task and child limits always apply. An operator can add a project-wide cap in the same SQLite file.
 - A charge that arrives after its budget closed is refused with `ACCOUNT_CLOSED` and needs a person.
+
+## Shared engineering programme cap
+
+Initialize the cap from trusted host configuration using `configureProgramme`. Pilot hosts can require it with `programmeRequired: true`. Use a project with one agreed currency and one local ledger file. Start with revision 1 and increment it for each change. Set `startsAt` and `endsAt` in UTC, `maxMicros` as a nonnegative integer, and `policyVersion` to the active policy revision. New terms must cover the current time. Renew the same period or start a new one after the previous period ends.
+
+The cap applies to every updated process using that project and file. Child allocations are permissions to spend. The programme counts actual reservations, retries and charges once. A hold conversion and the replacement reservation commit together. New effects stop when terms expire, the clock rolls back, currencies disagree or headroom runs out. Existing receipts and reconciliation can still be recorded.
+
+`programme()` reports pending reservations, unknown liabilities, charges, overages and unused capacity. Pending and unknown amounts carry into a new period. A late receipt settled during the new period is charged there. Consult `attempts()` and `verify()` for individual receipts and the ledger head. Overages are recorded and can exhaust the cap even when a provider exceeded its reservation.
+
+Keep all workers on the updated version before enabling a cap. A separate database, a privileged writer bypassing the ledger, and older binaries fall outside this cap. If work is interrupted, recover and reconcile the existing reservations before considering another attempt. Preserve the existing ledger and confirm outstanding charges before any downgrade or storage migration.

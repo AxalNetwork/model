@@ -7,7 +7,7 @@ export type Conversion = { from: string; to: string; numerator: number; denomina
 export type CohortTask = {
   taskId: string;
   /** `accepted` needs an accepted Review of this task by somebody other than its author. */
-  outcome: 'accepted' | 'rejected' | 'abandoned';
+  outcome: 'accepted' | 'rejected' | 'abandoned' | 'ungraded';
   review: Review | null;
   /** Creation to acceptance, or null when it was not measured. */
   elapsedMs: number | null;
@@ -22,7 +22,7 @@ export type CohortInput = {
 };
 export type Percentiles = { n: number; p50: number | null; p95: number | null; p99: number | null };
 export type UnitEconomics = {
-  currency: string; tasks: number; accepted: number; rejected: number; abandoned: number;
+  currency: string; tasks: number; accepted: number; rejected: number; abandoned: number; ungraded: number;
   reservedMicros: number; billedMicros: number; releasedMicros: number; unresolvedMicros: number; unresolvedAttempts: number;
   cashMicros: number; imputedMicros: number; byCategory: Record<CostCategory, number>; unattributedMicros: number;
   /** Money spent on tasks that were not accepted. */
@@ -106,6 +106,7 @@ export function unitEconomics(input: CohortInput): UnitEconomics {
   return {
     currency: input.currency, tasks: input.tasks.length, accepted: accepted.length,
     rejected: input.tasks.filter((t) => t.outcome === 'rejected').length, abandoned: input.tasks.filter((t) => t.outcome === 'abandoned').length,
+    ungraded: input.tasks.filter((t) => t.outcome === 'ungraded').length,
     reservedMicros: sum(input.attempts.filter((a) => a.state === 'reserved').map((r) => money(r.reservedMicros, r))), billedMicros,
     releasedMicros: sum(attempts.map((r) => (r.state === 'released' ? money(r.reservedMicros, r) : r.state === 'settled' ? money(Math.max(0, r.reservedMicros - (r.billedMicros ?? 0)), r) : 0))),
     unresolvedMicros: sum(input.attempts.filter((a) => a.state === 'unresolved').map((r) => money(r.reservedMicros, r))), unresolvedAttempts: input.attempts.filter((a) => a.state === 'unresolved').length,

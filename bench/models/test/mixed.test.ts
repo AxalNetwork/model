@@ -168,7 +168,7 @@ test('an error of the gateway reaches the caller and does not block the others',
 
 test('the command prints simulated numbers for each kind and refuses what it does not know', async () => {
   const text = await main(['--host', 'm5-pro-64', '--minutes', '3', '--callers', '1', '--build', 'no']);
-  assert.match(text, /m5-pro-64: simulated, not measured/); for (const k of KINDS) assert.ok(text.includes(k)); assert.equal(text.split('\n').length, 7); assert.match(text, /unknown/);
+  assert.match(text, /m5-pro-64 simulation/); for (const k of KINDS) assert.ok(text.includes(k)); assert.equal(text.split('\n').length, 7); assert.match(text, /Interactive first visible text, p95/); assert.match(text, /unknown/);
   assert.equal(JSON.parse(await main(['--host', 'small-24', '--minutes', '1', '--callers', '1', '--json'])).length, 2);
   for (const bad of [[], ['--host', 'existing-mac'], ['--host', 'm5-pro-64', '--callers', '9'], ['--host', 'm5-pro-64', '--minutes', '0'], ['--host', 'm5-pro-64', '--build', 'maybe'], ['--host', 'm5-pro-64', '--build', 'yes', '--build', 'no'], ['--host'], ['--model', 'x'], ['--host', 'm5-pro-64', '--shape', 'odd'], ['--host', 'm5-pro-64', '--check-ms', '5'], ['--host', 'm5-pro-64', '--evidence', '101']]) await assert.rejects(main(bad), { code: 'CONFIG_INVALID' });
   assert.equal(table('h', []).split('\n').length, 4);
@@ -304,3 +304,30 @@ test('one slow hour does not shut a kind of work out for good', async () => {
 });
 
 test('a reserve needs a place and a share', () => { for (const bad of [{ backgroundSlots: 0 }, { exclusivePpm: 0 }, { exclusivePpm: 1e6 }]) assert.throws(() => machine(bad), { code: 'CONFIG_INVALID' }); assert.ok(ASSUMED.coderBytes > 0); });
+
+test('index batches preserve the planned work and meter all eight documents', async () => {
+  const trace = traceOf(item({ id: 'index', kind: 'indexing' }));
+  const config = { contextTokens: 32_768, residency: 'adaptive' } as const;
+  const serial = await run(trace, { experiment: { ...config, indexBatchSize: 1 } });
+  const batched = await run(trace, { experiment: { ...config, indexBatchSize: 8 } });
+  for (const result of [serial, batched]) { sound(result, trace); assert.equal(result.accepted, 1); }
+  assert.equal(of(serial, 'index').totalMs - of(batched, 'index').totalMs, 7 * 120);
+  assert.ok(batched.billedMicros < serial.billedMicros);
+  assert.equal(batched.energy.measuredMwh, null);
+});
+
+test('context, resident memory and deadlines remain visible in paired comparisons', async () => {
+  const trace = traceOf(item({ id: 'research', kind: 'research', deadlineMs: 600_000 }), item({ id: 'question', kind: 'interactive', atMs: 100_000 }));
+  const config = { indexBatchSize: null };
+  const wide = await run(trace, { policy: immediate, experiment: { ...config, contextTokens: 32_768, residency: 'adaptive' } });
+  const narrow = await run(trace, { policy: immediate, experiment: { ...config, contextTokens: 4096, residency: 'adaptive' } });
+  const pinned = await run(trace, { build: true, policy: immediate, experiment: { ...config, contextTokens: 32_768, residency: 'pinned-coder' } });
+  for (const result of [wide, narrow, pinned]) sound(result, trace);
+  assert.equal(of(wide, 'research').end, 'answered');
+  assert.equal(of(narrow, 'research').end, 'refused');
+  assert.equal(of(pinned, 'research').code, 'INSUFFICIENT_MEMORY');
+  assert.equal(wide.byKind.research.totalMs.n, 1);
+  const late = traceOf(item({ id: 'late', kind: 'reasoning', deadlineMs: 1 }));
+  assert.equal((await run(late)).deadlineMisses, 1);
+  assert.equal((await run(late)).simulatedMs, late.durationMs, 'an inactive timer does not extend the denominator');
+});

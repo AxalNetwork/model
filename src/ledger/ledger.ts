@@ -1,5 +1,5 @@
 import {
-  assertRecord, AxalError, canonicalize, decisionRefusal, deriveId, digestOf, nowUtc, parseUtc,
+  assertRecord, AxalError, canonicalize, decisionRefusal, deriveId, digestOf, isUtc, nowUtc, parseUtc,
   type Budget, type Clock, type Cost, type Database, type Decision, type Migration, type Row, type Sha256Digest, type Task,
 } from '#shared';
 import { assertQuantity, assertRateCard, inputTokens, METER_NAMES, METERS, priceUsage, rateCardDigest, sum, type Ceiling, type Meter, type RateCard, type Usage } from './rates.ts';
@@ -9,7 +9,7 @@ export const LEDGER_CODES = [
   'ACCOUNT_MISSING', 'ACCOUNT_CLOSED', 'ACCOUNT_CONFLICT', 'ACCOUNT_BUSY', 'AUTHORIZATION_REFUSED', 'DEADLINE_PASSED',
   'BUDGET_EXCEEDED', 'CURRENCY_MISMATCH', 'RATE_MISSING', 'RATE_EXPIRED', 'RATE_OUT_OF_RANGE', 'RATE_CARD_INVALID', 'RATE_CARD_CONFLICT',
   'QUANTITY_INVALID', 'INTENT_CHANGED', 'ATTEMPT_BLOCKED', 'ATTEMPTS_EXHAUSTED', 'RESERVATION_MISSING', 'ALREADY_STARTED', 'NOT_STARTED',
-  'RESERVATION_STATE', 'SETTLEMENT_CONFLICT', 'LEDGER_TAMPERED',
+  'RESERVATION_STATE', 'SETTLEMENT_CONFLICT', 'LEDGER_TAMPERED', 'PROGRAMME_UNAVAILABLE', 'PROGRAMME_EXCEEDED',
 ] as const;
 export type LedgerCode = (typeof LEDGER_CODES)[number];
 const refuse = (code: LedgerCode, message: string): never => { throw new AxalError(code, message); };
@@ -75,15 +75,26 @@ export type LedgerOptions = {
   isAuthentic: (decision: Decision) => boolean;
   /** How long a reservation that never started may be held. */
   startWithinMs?: number;
+  /** Pilot host configuration. A database with active terms enforces them for all updated clients. */
+  programmeRequired?: boolean;
 };
 
-type EventType = 'opened' | 'renewed' | 'child_opened' | 'child_closed' | 'closed' | 'reserved' | 'started' | 'settled' | 'unresolved' | 'released';
+export type ProgrammeTerms = { revision: number; currency: string; startsAt: string; endsAt: string; maxMicros: number; policyVersion: string };
+export type ProgrammeView = {
+  terms: ProgrammeTerms; active: boolean; billedMicros: number; pendingMicros: number; unresolvedMicros: number;
+  carriedMicros: number; unresolvedAttempts: number; unusedMicros: number; providerOverageMicros: number;
+  attempts: number; retries: number;
+};
+const PROGRAMME = '@programme';
+
+type EventType = 'opened' | 'renewed' | 'child_opened' | 'child_closed' | 'closed' | 'reserved' | 'started' | 'settled' | 'unresolved' | 'released' | 'programme_configured';
 type Event = { type: EventType; reservationId: string | null; at: string; body: Record<string, unknown> };
 type Subject = { id: string; digest: string; project: string };
 type State = {
   taskId: string; parentTaskId: string | null; subject: Subject; budget: Budget; maxCalls: number; deadline: string; decision: Decision; closed: boolean;
   children: Map<string, { open: boolean; amount: Totals }>; reservations: Map<string, Reservation>; requestDigests: Map<string, string>; settlements: Map<string, string>;
 };
+type ProgrammeAttempt = Pick<Reservation, 'attempt' | 'currency' | 'reservedAt' | 'reservedMicros' | 'finishedAt' | 'billedMicros' | 'replacedBy' | 'state'>;
 
 const MIGRATIONS: readonly Migration[] = [{
   id: 1, name: 'events and rate cards',
@@ -99,7 +110,7 @@ const MIGRATIONS: readonly Migration[] = [{
   CREATE TABLE ledger_rate_cards (id TEXT NOT NULL, version INTEGER NOT NULL, digest TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (id, version)) STRICT;
   CREATE TRIGGER ledger_rate_cards_no_update BEFORE UPDATE ON ledger_rate_cards BEGIN SELECT RAISE(ABORT, 'rate cards are append-only'); END;
   CREATE TRIGGER ledger_rate_cards_no_delete BEFORE DELETE ON ledger_rate_cards BEGIN SELECT RAISE(ABORT, 'rate cards are append-only'); END;`,
-}];
+}, { id: 2, name: 'project event time', sql: 'CREATE INDEX ledger_events_by_project_time ON ledger_events (project, at);' }];
 const GENESIS = digestOf('axal ledger');
 const COLUMNS = ['seq', 'project', 'task_id', 'reservation_id', 'type', 'at', 'body', 'previous', 'digest'] as const;
 /** Rows that one ledger remembers. After that it starts again, so the memory stays small. */
@@ -120,7 +131,7 @@ export class BudgetLedger {
   #read: Map<string, State | null> | null = null;
   constructor(db: Database, options: LedgerOptions) {
     this.#db = db;
-    this.#o = { startWithinMs: 600_000, ...options };
+    this.#o = { startWithinMs: 600_000, programmeRequired: false, ...options };
     db.migrate('ledger', MIGRATIONS);
   }
 
@@ -143,6 +154,34 @@ export class BudgetLedger {
     const now = nowUtc(this.#o.clock);
     const priced = priceUsage(card, ceiling);
     return now >= card.validFrom && now < card.validUntil && priced.ok ? priced.micros : null;
+  }
+
+  /** Trusted host setup. Each project has one shared envelope, with explicit renewal or rollover. */
+  configureProgramme(value: ProgrammeTerms): void {
+    const { revision, currency, startsAt, endsAt, maxMicros, policyVersion } = value;
+    const terms = { revision, currency, startsAt, endsAt, maxMicros, policyVersion };
+    if (!Number.isSafeInteger(revision) || revision < 1 || !/^[A-Z]{3}$/.test(currency) || !isUtc(startsAt) || !isUtc(endsAt) || startsAt >= endsAt) refuse('PROGRAMME_UNAVAILABLE', 'invalid programme terms');
+    assertQuantity(maxMicros, 'programme maxMicros');
+    this.#atomic(() => {
+      const current = this.#programmeTerms();
+      if (current && digestOf(terms) === digestOf(current)) return;
+      if (!this.#programmeActive(terms) || revision !== (current?.revision ?? 0) + 1) refuse('PROGRAMME_UNAVAILABLE', 'the period, clock, policy or revision is stale');
+      if (current) {
+        if (currency !== current.currency) refuse('CURRENCY_MISMATCH', 'the programme currency cannot change');
+        const samePeriod = startsAt === current.startsAt && endsAt === current.endsAt;
+        if (!samePeriod && startsAt < current.endsAt) refuse('PROGRAMME_UNAVAILABLE', 'the new period overlaps the previous period');
+      }
+      this.#programmeView(terms);
+      this.#append('programme_configured', PROGRAMME, null, terms);
+    });
+  }
+
+  /** A snapshot of actual reservations and liabilities in this project, including every descendant. */
+  programme(): ProgrammeView | null {
+    return this.#atomic(() => {
+      const terms = this.#programmeTerms();
+      return terms ? this.#programmeView(terms) : null;
+    });
   }
 
   /**
@@ -231,6 +270,7 @@ export class BudgetLedger {
         state = this.#need(r.taskId);
       }
       this.#fits(state, { ...totalsOf(r.ceiling, r.wallMs), costMicros: priced.micros });
+      this.#programmeFits(card.currency, priced.micros);
       this.#append('reserved', r.taskId, id, { request: r, requestDigest, cardDigest: rateCardDigest(card), currency: card.currency, micros: priced.micros });
       return { status: 'created', reservation: this.#need(r.taskId).reservations.get(id)! };
     });
@@ -252,11 +292,13 @@ export class BudgetLedger {
         if (r.state !== 'reserved') refuse('RESERVATION_STATE', `the hold is ${r.state}`);
         // A repeated answer still allows work, so the approval must still stand.
         this.#usable(taskId);
+        this.#programmeFits(currency, 0);
         return r;
       }
       const state = this.#usable(taskId);
       if (state.budget.currency !== currency) refuse('CURRENCY_MISMATCH', 'the hold uses another currency');
       this.#fits(state, { ...totalsOf({}, 0), costMicros: micros });
+      this.#programmeFits(currency, micros);
       const body = { taskId, operation: HOLD_OPERATION, idempotencyKey: key, attempt: 1, inputDigest: digestOf(key), model: null, payer: 'imputed', rateCard: null, ceiling: {}, wallMs: 0 };
       this.#append('reserved', taskId, id, { request: body, requestDigest: digestOf(body), cardDigest: null, currency, micros });
       this.#append('started', taskId, id, {});
@@ -285,6 +327,7 @@ export class BudgetLedger {
       if (reservation.state !== 'reserved') refuse('RESERVATION_STATE', `the reservation is ${reservation.state}`);
       if (reservation.startedAt !== null) refuse('ALREADY_STARTED', 'this attempt already started');
       this.#usable(state.taskId);
+      this.#programmeFits(reservation.currency, 0);
       this.#append('started', state.taskId, reservationId, {});
       return this.#find(reservationId).reservation;
     });
@@ -412,9 +455,86 @@ export class BudgetLedger {
 
   #taskIds(): string[] { return this.#db.all("SELECT task_id FROM ledger_events WHERE project = ? AND type = 'opened' ORDER BY seq", [this.#o.project]).map((r) => String(r['task_id'])); }
 
+  #programmeTerms(): ProgrammeTerms | null {
+    const row = this.#db.get('SELECT * FROM ledger_events WHERE project = ? AND task_id = ? ORDER BY seq DESC LIMIT 1', [this.#o.project, PROGRAMME]);
+    if (!row) return null;
+    if (row['type'] !== 'programme_configured' || !this.#intact(row)) refuse('LEDGER_TAMPERED', 'the programme terms changed');
+    return JSON.parse(String(row['body'])) as ProgrammeTerms;
+  }
+
+  #latestProjectTime(): string {
+    return String(this.#db.get('SELECT max(at) AS latest FROM ledger_events WHERE project = ?', [this.#o.project])?.['latest'] ?? '');
+  }
+
+  #programmeActive(terms: ProgrammeTerms): boolean {
+    const now = nowUtc(this.#o.clock);
+    return terms.policyVersion === this.#o.policyVersion && now >= terms.startsAt && now < terms.endsAt && now >= this.#latestProjectTime();
+  }
+
+  #programmeView(terms: ProgrammeTerms): ProgrammeView {
+    let billedMicros = 0, pendingMicros = 0, unresolvedMicros = 0, unresolvedAttempts = 0, providerOverageMicros = 0, carriedMicros = 0, attempts = 0, retries = 0;
+    for (const r of this.#programmeAttempts()) {
+      if (r.replacedBy !== null) continue;
+      const open = r.state === 'reserved' || r.state === 'unresolved';
+      if (!open && r.reservedAt < terms.startsAt && (r.finishedAt ?? '') < terms.startsAt) continue;
+      if (r.currency !== terms.currency) refuse('CURRENCY_MISMATCH', 'an attempt in the programme uses another currency');
+      attempts += 1;
+      if (r.attempt > 1) retries += 1;
+      if (open && r.reservedAt < terms.startsAt) carriedMicros = sum([carriedMicros, r.reservedMicros]);
+      if (r.state === 'reserved') pendingMicros = sum([pendingMicros, r.reservedMicros]);
+      if (r.state === 'unresolved') { unresolvedMicros = sum([unresolvedMicros, r.reservedMicros]); unresolvedAttempts += 1; }
+      if (r.state === 'settled') {
+        const charge = assertQuantity(r.billedMicros, 'billedMicros');
+        billedMicros = sum([billedMicros, charge]);
+        providerOverageMicros = sum([providerOverageMicros, Math.max(0, charge - r.reservedMicros)]);
+      }
+    }
+    const unusedMicros = Math.max(0, terms.maxMicros - sum([billedMicros, pendingMicros, unresolvedMicros]));
+    return { terms, active: this.#programmeActive(terms), billedMicros, pendingMicros, unresolvedMicros, carriedMicros, unresolvedAttempts, unusedMicros, providerOverageMicros, attempts, retries };
+  }
+
+  /** One snapshot from the same ledger transaction. Task approvals and child allocations do not affect programme totals. */
+  #programmeAttempts(): Iterable<ProgrammeAttempt> {
+    const rows = this.#db.rows(`SELECT * FROM ledger_events WHERE project = ? AND type = 'reserved'
+      UNION ALL
+      SELECT * FROM ledger_events WHERE seq IN (
+        SELECT max(seq) FROM ledger_events WHERE project = ? AND type IN ('settled', 'unresolved', 'released') GROUP BY reservation_id
+      ) ORDER BY seq`, [this.#o.project, this.#o.project]);
+    const attempts = new Map<string, ProgrammeAttempt>();
+    for (const row of rows) {
+      if (!this.#intact(row)) refuse('LEDGER_TAMPERED', `programme event ${String(row['seq'])} changed`);
+      const id = String(row['reservation_id']), at = String(row['at']);
+      const body = JSON.parse(String(row['body'])) as { request?: { attempt: number }; currency?: string; micros?: number; replacedBy?: string };
+      if (row['type'] === 'reserved') {
+        if (!body.request || !body.currency || body.micros === undefined || attempts.has(id)) return refuse('LEDGER_TAMPERED', 'invalid programme reservation');
+        attempts.set(id, { attempt: body.request.attempt, currency: body.currency, reservedAt: at, reservedMicros: body.micros, state: 'reserved', finishedAt: null, billedMicros: null, replacedBy: null });
+        continue;
+      }
+      const attempt = attempts.get(id);
+      if (!attempt) return refuse('LEDGER_TAMPERED', 'a programme outcome lacks its reservation');
+      attempt.state = row['type'] as ReservationState;
+      attempt.finishedAt = at;
+      attempt.billedMicros = attempt.state === 'settled' ? body.micros ?? null : null;
+      attempt.replacedBy = attempt.state === 'released' ? body.replacedBy ?? null : null;
+    }
+    return attempts.values();
+  }
+
+  #programmeFits(currency: string, micros: number): void {
+    const terms = this.#programmeTerms();
+    if (!terms && !this.#o.programmeRequired) return;
+    if (!terms || !this.#programmeActive(terms)) return refuse('PROGRAMME_UNAVAILABLE', 'the programme has no current authority');
+    if (currency !== terms.currency) refuse('CURRENCY_MISMATCH', 'the attempt uses another programme currency');
+    const { billedMicros, pendingMicros, unresolvedMicros } = this.#programmeView(terms);
+    if (micros > terms.maxMicros - sum([billedMicros, pendingMicros, unresolvedMicros])) refuse('PROGRAMME_EXCEEDED', 'the programme has insufficient headroom');
+  }
+
   #append(type: EventType, taskId: string, reservationId: string | null, body: Record<string, unknown>): void {
     const last = this.#db.get('SELECT seq, digest FROM ledger_events ORDER BY seq DESC LIMIT 1');
-    const row = { seq: Number(last?.['seq'] ?? 0) + 1, project: this.#o.project, task_id: taskId, reservation_id: reservationId, type, at: nowUtc(this.#o.clock), body: canonicalize(body), previous: String(last?.['digest'] ?? GENESIS) };
+    const now = nowUtc(this.#o.clock);
+    // A provider receipt may arrive while the clock is behind. Keep its charge in the period already reached.
+    const latest = type === 'settled' && this.#programmeTerms() ? this.#latestProjectTime() : '';
+    const row = { seq: Number(last?.['seq'] ?? 0) + 1, project: this.#o.project, task_id: taskId, reservation_id: reservationId, type, at: latest > now ? latest : now, body: canonicalize(body), previous: String(last?.['digest'] ?? GENESIS) };
     this.#db.run('INSERT INTO ledger_events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [row.seq, row.project, row.task_id, row.reservation_id, row.type, row.at, row.body, row.previous, eventDigest(row)]);
     // A parent holds what its children used, so every history of this transaction is read again.
     this.#read?.clear();
