@@ -164,6 +164,7 @@ test('evidence that the reader of #10 would not have made, or that disagrees wit
     'a second result with the right id': ['RUN_EVIDENCE_INVALID', (b) => more(b, { outcome: 'fail', actual: '1' })],
     'an id of another oracle': ['RUN_EVIDENCE_INVALID', (b) => more(b, { oracle: 'test-count', assertionId: 'as_0' })],
     'passed with exit code 1': ['RUN_EVIDENCE_INVALID', (b) => say<AssertionRecord>(b, 'assertion', subject, { actual: '1' })],
+    'a failed exit-code assertion with a nonnumeric exit': ['RUN_EVIDENCE_INVALID', (b) => say<AssertionRecord>(b, 'assertion', subject, { actual: 'failed' }), { attempts: [{ 't/a.test.ts': 'failed' }] }],
     'passed without an exit code': ['RUN_EVIDENCE_INVALID', (b) => say<AssertionRecord>(b, 'assertion', subject, { actual: null })],
     'skipped with an exit code': ['RUN_EVIDENCE_INVALID', (b) => say<AssertionRecord>(b, 'assertion', subject, { outcome: 'skipped' })],
     'an unknown oracle': ['RUN_EVIDENCE_INVALID', (b) => more(b, { oracle: 'guess' as AssertionRecord['oracle'] })],
@@ -348,6 +349,21 @@ test('a run of another workflow on the same commit is no history', async () => {
   const other = resealed(again('format', { runId: 50, start: HOUR, attempts: [{ [UNRELATED]: 'failed' }] }), (run) => { run.workflow.id = 8; });
   const { runs } = scored(await replayRuns([target, other], source));
   assert.deepEqual(runs.map((run) => run.history.runs), [0, 0]);
+});
+
+test('only admitted runs of the same suite can influence later ranking', async () => {
+  const target = again('format', { start: 10 * HOUR, attempts: [{ [UNRELATED]: 'failed' }] });
+  const earlier = again('rounding', { start: HOUR, attempts: [{ [UNRELATED]: 'failed' }] });
+  const refused = resealed(earlier, (run) => { run.graph.digest = digestOf('another graph'); });
+  const anotherSuite = resealed(earlier, (run) => { run.workflow.id += 1; });
+  const byRun = async (runs: CompleteRun[]) => scored(await replayRuns(runs, source)).runs.find((run) => run.runId === target.runId)!;
+  const alone = await byRun([target]);
+  assert.notDeepEqual((await byRun([target, earlier])).orders, alone.orders, 'admitted history changes the order');
+  for (const contender of [refused, anotherSuite]) {
+    const observed = await byRun([target, contender]);
+    assert.deepEqual(observed.history, alone.history);
+    assert.deepEqual(observed.orders, alone.orders);
+  }
 });
 
 test('a recorded run needs an approval from outside, and synthetic runs are kept apart', async () => {

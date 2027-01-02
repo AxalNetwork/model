@@ -56,8 +56,8 @@ failed, whatever it did in the others.
 
 - The function that makes the orders gets the change, the graph, the list of tests and earlier failures. It gets no outcome and no time.
   The report has a digest of each order. In a test, other outcomes, times and a retry give the same digests.
-- An earlier run is history only when all its attempts had ended before this run was made. So a retry that ends later takes it out.
-  A run on the same commit is never history.
+- History uses only admitted runs of the same repository and workflow. All attempts must have ended before the current run was created.
+  A refused run, a late retry and a run on the same commit contribute no history.
 - A renamed test is followed through the change that is scored. If an earlier run knew a test by a name that is gone
   by another change, the pair is counted in `history.lost`.
 
@@ -76,6 +76,8 @@ negative, not finite, or of an unknown test, or a total over 2^53 − 1.
   Without a list of required tests, all are required. An empty list given to `compareArms` is refused. A run that cannot be scored is in `refused`, with the full suite as the advice.
 
 A recorded run counts only when the caller gives its digest with `--approved`. A file cannot approve itself.
+Bundled assertions use the same value and outcome checks as the GitHub artifact reader. A read that reports any coverage gap
+cannot establish a complete run.
 
 ## Measured
 

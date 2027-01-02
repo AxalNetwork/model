@@ -72,6 +72,15 @@ const COUNT = /^\d{1,9}$/;
 /** Shape of the values each oracle compares. */
 const ORACLES: Record<AssertionRecord['oracle'], RegExp> = { 'exit-code': /^\d{1,3}$/, 'test-count': COUNT, 'http-status': /^[1-5]\d\d$/, 'version-match': SHA40, 'ledger-digest': DIGEST };
 
+/** Recheck values and outcome when the same evidence is consumed from a stored bundle. */
+export function validAssertionOutcome(oracle: AssertionRecord['oracle'], expected: string | null, actual: string | null, outcome: AssertionRecord['outcome']): boolean {
+  if (!Object.hasOwn(ORACLES, oracle)) return false;
+  const shape = ORACLES[oracle];
+  if (expected === null || !shape.test(expected) || (actual !== null && !shape.test(actual))) return false;
+  if (actual === null) return outcome === 'skipped' || outcome === 'unavailable';
+  return outcome === (actual === expected ? 'pass' : 'fail');
+}
+
 function decode(content: Buffer): Record<string, unknown>[] {
   let text: string;
   try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(content); } catch { return refuse('ARTIFACT_ENCODING', 'the file is not UTF-8'); }
@@ -109,10 +118,7 @@ function toRecord(raw: Record<string, unknown>, where: { store: EvidenceStore; d
   const { expected, actual } = raw as { expected: string | null; actual: string | null };
   if (!Object.hasOwn(ORACLES, oracle)) return refuse('ARTIFACT_ORACLE', 'an assertion uses an unknown oracle');
   if (raw['assertionId'] !== assertionId(job.name, oracle, subject)) return refuse('ARTIFACT_ASSERTION_ID', 'an assertion id does not follow from its job, oracle and subject');
-  const shape = ORACLES[oracle];
-  if (expected === null || !shape.test(expected) || (actual !== null && !shape.test(actual))) return refuse('ARTIFACT_ORACLE', 'expected or actual does not suit the oracle');
-  const truth = actual === null ? null : actual === expected ? 'pass' : 'fail';
-  if (truth === null ? outcome !== 'skipped' && outcome !== 'unavailable' : outcome !== truth) return refuse('ARTIFACT_ORACLE', 'an outcome contradicts its own values');
+  if (expected === null || !validAssertionOutcome(oracle, expected, actual, outcome)) return refuse('ARTIFACT_ORACLE', 'the values or outcome do not suit the oracle');
   // Personal data is replaced; a credential means the producer is broken, so the whole artifact is refused.
   if (!isClean(subject)) return refuse('ARTIFACT_NOT_REDACTED', 'an assertion holds something that looks like a credential');
   return attribute<AssertionRecord>({ repository: store.repository, sourceUrl: `https://github.com/${store.repository}/actions/runs/${runId}/artifacts/${descriptor.artifactId}`, observedAt: where.observedAt }, {

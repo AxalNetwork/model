@@ -5,7 +5,7 @@
  * test must be in the evidence store with the same values. Nothing here asks GitHub, starts a run or writes a file.
  */
 import { AxalError, compileSchema, digestOf, ManualClock, type Sha256Digest } from '#shared';
-import { assertionId, contradictions, EvidenceStore, type AssertionRecord, type Coverage, type EvidenceRecord, type JobRecord, type RunRecord } from '../github/read/index.ts';
+import { assertionId, contradictions, EvidenceStore, validAssertionOutcome, type AssertionRecord, type Coverage, type EvidenceRecord, type JobRecord, type RunRecord } from '../github/read/index.ts';
 import type { CommitSha } from '../mirror/index.ts';
 import type { Change } from './recommend.ts';
 import { byTest, changesDigest, COMPLETE_RUN_SCHEMA, inventoryDigest, RUN_LIMITS, verifyRun, type CompleteRun, type RunAttempt, type RunTest } from './replay-run.ts';
@@ -94,7 +94,8 @@ export function importRun(store: EvidenceStore, value: unknown, graph: { commit:
   if (stated.changes.some((item) => (item.change === 'renamed') !== (item.previousPath !== undefined))) return refuse('RUN_STATEMENT_INVALID', 'a renamed path needs its earlier name, and no other has one');
 
   // A run or attempt that was not read could hold the failure, so a gap in what was read refuses the run.
-  if (store.coverage(`runs:${headSha}`)?.coverage.complete !== true) return refuse('RUN_EVIDENCE_INCOMPLETE', 'not every run and attempt of this commit was read');
+  const coverage = store.coverage(`runs:${headSha}`)?.coverage;
+  if (coverage?.complete !== true || coverage.gaps.length) return refuse('RUN_EVIDENCE_INCOMPLETE', 'not every run and attempt of this commit was read');
   const records = store.onCommit<RunRecord>('run', headSha).filter((item) => item.runId === runId).map(genuine).sort((a, b) => a.attempt - b.attempt);
   if (!records.length) return refuse('RUN_ATTRIBUTION', 'GitHub reported no such run on this commit');
   const first = records[0]!;
@@ -117,8 +118,7 @@ export function importRun(store: EvidenceStore, value: unknown, graph: { commit:
   for (const item of assertions) {
     const job = jobs.get(item.jobId);
     if (!job || job.attempt !== item.attempt) return refuse('RUN_ATTRIBUTION', 'an assertion is of a job that GitHub did not report in its attempt');
-    const truth = item.actual === null ? item.outcome === 'skipped' || item.outcome === 'unavailable' : item.outcome === (item.actual === item.expected ? 'pass' : 'fail');
-    if (!truth || item.assertionId !== assertionId(job.name, item.oracle, item.subject)) return refuse('RUN_EVIDENCE_INVALID', 'an assertion contradicts its own values, or its id does not follow from its job, oracle and subject');
+    if (!validAssertionOutcome(item.oracle, item.expected, item.actual, item.outcome) || item.assertionId !== assertionId(job.name, item.oracle, item.subject)) return refuse('RUN_EVIDENCE_INVALID', 'an assertion has invalid values or outcome, or its id does not follow from its job, oracle and subject');
   }
   const checkedOut = new Set(assertions.filter((item) => item.oracle === 'version-match').map((item) => item.jobId));
   const elsewhere = new Set(assertions.filter((item) => item.oracle === 'version-match' && (item.outcome !== 'pass' || item.expected !== headSha)).map((item) => item.jobId));

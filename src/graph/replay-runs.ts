@@ -60,7 +60,7 @@ async function makeOrders(input: OrderInput, source: RunSource): Promise<{ arms:
   if (info.commit !== run.graph.commit || info.digest !== run.graph.digest || info.repository !== run.repository) return refuse('RUN_GRAPH_MISMATCH', 'the graph is not the one that the record binds');
   const ofBase = run.graph.commit === run.baseSha;
   const before = ofBase ? graph : (await source.graph(run.baseSha))?.graph ?? null;
-  if (before && before.info().commit !== run.baseSha) return refuse('RUN_GRAPH_MISMATCH', 'the earlier graph is of another commit');
+  if (before && (before.info().commit !== run.baseSha || before.info().repository !== run.repository)) return refuse('RUN_GRAPH_MISMATCH', 'the earlier graph is of another repository or commit');
 
   const renamed = new Map(changes.flatMap((item) => (item.change === 'renamed' && item.previousPath ? [[item.previousPath, item.path] as const] : [])));
   const older = new Map([...renamed].map(([from, to]) => [to, from]));
@@ -130,9 +130,10 @@ export async function replayRuns(values: readonly unknown[], source: RunSource, 
     const own = runs.filter((run) => run.origin === origin && changes.has(run));
     const arms: Record<RunArm, ReplayCase[]> = { byPath: [], recommended: [], ranked: [], rankedWithHistory: [] };
     const out: ReplayedRun[] = [];
+    const admitted: CompleteRun[] = [];
     const required: Record<string, string[]> = {};
     for (const run of own) {
-      const earlier = own.filter((other) => other.repository === run.repository && other.headSha !== run.headSha && endOf(other) < run.createdAt);
+      const earlier = admitted.filter((other) => other.repository === run.repository && other.workflow.id === run.workflow.id && other.headSha !== run.headSha && endOf(other) < run.createdAt);
       const observed = earlier.flatMap((other) => runLabel(other).failing.flatMap((test) => changes.get(other)!.map((change): ObservedRegression => ({ path: change.path, test, commit: other.headSha, source: `run ${other.runId}` }))));
       const inventory = [...new Set(run.tests.map((test) => test.path))].sort(compare);
       try {
@@ -146,6 +147,7 @@ export async function replayRuns(values: readonly unknown[], source: RunSource, 
         // Without a list, `compareArms` takes every test of the run as required.
         if (run.required.length) required[id] = run.required;
         out.push({ runId: run.runId, headSha, manifest: run.digest, ...facts, required: run.required.length, history: { runs: earlier.length, pairs: used, lost }, orders: digests, retriesMs });
+        admitted.push(run);
       } catch (error) { reject(run.runId, error); }
     }
     return out.length ? { status: 'SCORED', comparison: compareArms(arms, required), runs: out } : { status: 'NOT_RUN', reason: 'EVERY_RUN_REFUSED' };
