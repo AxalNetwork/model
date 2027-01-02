@@ -200,7 +200,7 @@ export class SourceFile {
 
   private wrapperOf(root: ts.Node | undefined): FunctionFacts['handedTo'] {
     let node = root;
-    while (node && (ts.isParenthesizedExpression(node.parent) || ts.isAsExpression(node.parent))) node = node.parent;
+    while (node?.parent && (ts.isParenthesizedExpression(node.parent) || ts.isAsExpression(node.parent))) node = node.parent;
     const call = node?.parent;
     return node && call && ts.isCallExpression(call) && ts.isIdentifier(call.expression) ? { key: this.key(call), slot: call.arguments.indexOf(node as ts.Expression) } : null;
   }

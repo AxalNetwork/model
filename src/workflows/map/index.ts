@@ -19,3 +19,5 @@ export { buildCapabilities, compareCapabilities, CAPABILITY_SCHEMA, EVIDENCE_VER
   type Capability, type CapabilityCoverage, type CapabilitySelector, type CapabilitySnapshot, type GoalEvidence } from './capabilities.ts';
 export { readCapability, type CapabilityReader, type EvidenceQuery, type EvidenceRead,
   type Observation, type SyntheticProductResponse } from './capability-adapter.ts';
+export { auditStudioContracts, compareStudioContracts, financialReadContract, financialResult, previewCompatibility,
+  DECK_CONTRACT_CHECKS, PREVIEW_CONTRACT_CHECKS, type FinancialResult, type PreviewVerdict, type StudioContractAudit } from './studioos-contracts.ts';

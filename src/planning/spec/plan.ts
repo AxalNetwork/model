@@ -8,7 +8,7 @@ import { cycleThrough, orderSteps } from './dag.ts';
 import { intake, type Intake } from './intake.ts';
 import { bodyDigest, marker, renderBody } from './render.ts';
 
-export const PLANNER_VERSION = 'plan/4';
+export const PLANNER_VERSION = 'plan/5';
 export const DEFAULT_MAX_AGE_MS = 60 * 60_000;
 const MIGRATIONS = 'cloudflare-worker/sql/migrations/';
 const SHOWN = 50;
@@ -356,7 +356,10 @@ export function plan(input: PlanInput): Plan {
     else if (read.kind === 'feature') block('duplicate', `#${item.number} may have delivered this already: ${quote(item.evidence, 3)}`, item.number);
     else unknowns.push(`#${item.number} is closed and looks like the same problem. A person must say whether it has come back.`);
   }
-  if (found.retrieval.truncated) unknowns.push(`Only the ${CANDIDATE_LIMIT} best matching records were compared.`);
+  if (found.retrieval.truncated) {
+    unknowns.push(`Only ${CANDIDATE_LIMIT} candidates and replacements could be compared.`);
+    if (intended === 'create') block('backlog-incomplete', 'the bounded duplicate search did not settle whether a new issue is needed');
+  }
 
   // --- leases and other writers ----------------------------------------------------------
   const records = new Map<string, { kind: 'issue' | 'pull' | 'claim'; number: number; digest: string }>();
@@ -381,7 +384,7 @@ export function plan(input: PlanInput): Plan {
   if (intended !== 'no-op') {
     if (target !== null) leased(target, `#${target}`);
     // A record can own a renamed file by its old name. With no file settled, the likely ones stand in.
-    const settled = [...own, ...named.filter((path) => !facts.file(path))];
+    const settled = [...own, ...named.filter((path) => !facts.file(path)), ...own.flatMap((path) => facts.previousPaths?.(path) ?? [])];
     const guessed = scope.affected.filter((entry) => entry.role === 'candidate').map((entry) => entry.path);
     const others = holders(backlog, own.length ? settled : [...settled, ...guessed], target);
     for (const { number, path } of others.issues) { block('path-owned', `#${number} is open and owns ${path}`, number); note('issue', number); }

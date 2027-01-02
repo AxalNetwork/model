@@ -78,6 +78,8 @@ const brief = changeBrief({ impact, chains, causal }); // `causal` only for an i
 
 "Does not break" says that no break was found, so such an order is at most `possible`. When statements or reads that could not be judged stand behind it, its evidence is `unknown` and its first step is to settle them.
 
+When both mixed combinations break, `in-steps` is a plan for an intermediate schema. Its evidence stays `unknown` until a disposable rehearsal proves the expand, switch and contract stages. The rehearsal checks each rollback target, restartable backfill, row reconciliation and restore before destructive steps.
+
 The last row differs from the order in the schema report, which then puts the migration first. The brief can also differ from its four combinations: the schema report
 only calls the new Worker `at-risk` on the old schema when it needs a table that the migration adds.
 

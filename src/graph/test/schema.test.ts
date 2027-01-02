@@ -97,6 +97,7 @@ test('the order is that of the runner, and a duplicate number or a file it canno
   assert.deepEqual(orderMigrations([`${M}/202601010000_b.sql`, `${M}/010_a.sql`, `${M}/002_z.sql`]).map((path) => path.split('/').at(-1)), ['002_z.sql', '010_a.sql', '202601010000_b.sql']);
   const codes = (files: { path: string; text: string }[]) => replaySchema(rule(), files).schema.gaps.map((gap) => gap.code);
   assert.ok(codes([{ path: `${M}/001_a.sql`, text: 'CREATE TABLE p (id INTEGER);' }, { path: `${M}/001_b.sql`, text: 'CREATE TABLE q (id INTEGER);' }]).includes('duplicate-sequence'));
+  assert.ok(codes([{ path: `${M}/001_a.sql`, text: 'CREATE TABLE p (id INTEGER);' }, { path: `${M}/1_b.sql`, text: 'CREATE TABLE q (id INTEGER);' }]).includes('duplicate-sequence'));
   assert.ok(codes([{ path: `${M}/001_a.sql`, text: 'ALTER TABLE nowhere ADD COLUMN x TEXT;' }]).includes('does-not-apply'));
   assert.ok(codes([{ path: `${M}/001_a.sql`, text: 'CREATE TABLE copy AS SELECT 1 AS one;' }]).includes('unsupported-sql'));
 });
@@ -219,6 +220,7 @@ test('the order of release follows from the four combinations', async () => {
   const fixed = APP['worker/src/notes.ts']!.replace('WHERE owner_id', 'WHERE holder_id');
   const both = await impact({ ...RENAME, 'worker/src/notes.ts': fixed, 'worker/src/index.ts': APP['worker/src/index.ts']!.replace('row.owner_id', 'row.holder_id') }, { rules: [rule({ bindings: [{ config: 'x', name: 'DB', sources: 'worker/src/' }] })] });
   const verdicts = Object.fromEntries(both.combinations.map((item) => [`${item.worker}/${item.schema}`, item.verdict]));
+  assert.ok(both.findings.some((item) => item.queryResult === 'no-rows-query-error' && item.class === 'definite' && item.definition && item.consumer.ref));
   assert.equal(verdicts['base/candidate'], 'breaks');
   assert.equal(verdicts['candidate/base'], 'breaks');
   assert.equal(verdicts['base/base'], 'fits');

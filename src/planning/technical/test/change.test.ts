@@ -24,9 +24,9 @@ test('the order of release follows from how old and new fit together', async () 
     'computed-column': ['migration-first', 'unknown', 'settle migration worker'], 'computed-table': ['migration-first', 'unknown', 'settle migration worker'], 'used-before': ['migration-first', 'possible', 'migration worker'],
     // Its own ADD COLUMN is refused where the migration has run, and whether the Worker takes that is not known.
     'made-by-worker': ['migration-first', 'unknown', 'settle migration worker'], 'copied-table': ['migration-first', 'possible', 'migration worker'],
-    'required-column': ['in-steps', 'shown', 'expand switch contract'], 'common-column': ['worker-first', 'unknown', 'settle worker migration'], 'does-not-apply': ['blocked', 'shown', 'repair'],
+    'required-column': ['in-steps', 'unknown', 'rehearse expand switch contract'], 'common-column': ['worker-first', 'unknown', 'settle worker migration'], 'does-not-apply': ['blocked', 'shown', 'repair'],
     'drop-after-reader': ['worker-first', 'unknown', 'settle worker migration'],
-    rename: ['in-steps', 'shown', 'expand switch contract'], unsupported: ['not-known', 'unknown', 'read'],
+    rename: ['in-steps', 'unknown', 'rehearse expand switch contract'], unsupported: ['not-known', 'unknown', 'read'],
     'dropped-view': ['worker-first', 'possible', 'worker migration'], 'wrong-by-itself': ['migration-first', 'possible', 'migration worker'],
   });
 });

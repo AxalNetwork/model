@@ -22,7 +22,8 @@ export function renderSchemaImpact(report: SchemaImpact, options: { most?: numbe
   const line = (item: SchemaFinding): string => {
     const routes = item.routes.length ? ` Reached by ${item.routes.slice(0, 3).map((route) => `${route.method} ${route.path}`).join(', ')}${item.routes.length > 3 ? ` and ${item.routes.length - 3} more` : ''}.` : '';
     const guards = item.decides.length ? ` **It decides who is let in:** ${[...new Set(item.decides.map((one) => `${one.guard} (${place(one.ref)})`))].slice(0, 3).join(', ')}.` : '';
-    return `- ${place(item.consumer.ref)} \`${item.consumer.symbol.split('#')[1] ?? item.consumer.symbol}\` ${item.what}. ${item.worker === 'both' ? 'Both Workers' : item.worker === 'base' ? 'Old Worker' : 'New Worker'}, ${item.schema === 'base' ? 'old' : 'new'} schema. Changed at ${place(item.definition)}.${routes}${guards}`;
+    const result = item.queryResult ? ' SQLite returns no row because the query fails.' : '';
+    return `- ${place(item.consumer.ref)} \`${item.consumer.symbol.split('#')[1] ?? item.consumer.symbol}\` ${item.what}.${result} ${item.worker === 'both' ? 'Both Workers' : item.worker === 'base' ? 'Old Worker' : 'New Worker'}, ${item.schema === 'base' ? 'old' : 'new'} schema. Changed at ${place(item.definition)}.${routes}${guards}`;
   };
   for (const cls of FINDING_CLASSES) {
     const all = report.findings.filter((item) => item.class === cls);

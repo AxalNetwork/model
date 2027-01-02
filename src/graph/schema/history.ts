@@ -312,12 +312,12 @@ export function replaySchema(rule: DatabaseRule, files: readonly SqlFile[]): Rep
     else schema.gaps.push({ code: 'baseline-unknown', detail: `${rule.baseline.path} is not in the tree, so the migrations are replayed from an empty database`, table: null, origin: null });
   }
   const pending = ordered.filter((path) => (numberOf(path)?.value ?? Number.MAX_SAFE_INTEGER) > through);
-  const numbers = new Map<string, string>();
+  const numbers = new Map<number, string>();
   for (const path of pending) {
-    const digits = numberOf(path)?.digits;
-    if (!digits) schema.gaps.push({ code: 'unordered-migration', detail: `${path} has no number, so the runner puts it last`, table: null, origin: { path, at: { start: 0, end: 0 } } });
-    else if (numbers.has(digits)) schema.gaps.push({ code: 'duplicate-sequence', detail: `${numbers.get(digits)} and ${path} share the number ${digits}; the name decides`, table: null, origin: { path, at: { start: 0, end: 0 } } });
-    else numbers.set(digits, path);
+    const sequence = numberOf(path);
+    if (!sequence || !Number.isSafeInteger(sequence.value)) schema.gaps.push({ code: 'unordered-migration', detail: `${path} has no comparable sequence number`, table: null, origin: { path, at: { start: 0, end: 0 } } });
+    else if (numbers.has(sequence.value)) schema.gaps.push({ code: 'duplicate-sequence', detail: `${numbers.get(sequence.value)} and ${path} share the number ${sequence.value}; the name decides`, table: null, origin: { path, at: { start: 0, end: 0 } } });
+    else numbers.set(sequence.value, path);
     run(path, texts.get(path)!);
   }
   return { schema, files: read };

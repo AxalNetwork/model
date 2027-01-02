@@ -30,6 +30,12 @@ export function graphFacts(options: { graph: Graph; manifest: Manifest; read: Re
   if (graph.info().manifestDigest !== manifest.digest) throw new AxalError('PLAN_FACTS_MISMATCH', 'the graph was built from another manifest');
   const entries = new Map(manifest.entries.map((entry) => [entry.path, entry]));
   const moves = new Map((options.changes ?? []).filter((change) => change.kind === 'renamed' && change.from !== null).map((change) => [change.from!, change.path]));
+  const predecessors = new Map<string, string[]>();
+  for (const [from, to] of moves) {
+    const names = predecessors.get(to);
+    if (names) names.push(from);
+    else predecessors.set(to, [from]);
+  }
   const deleted = new Set((options.changes ?? []).filter((change) => change.kind === 'deleted').map((change) => change.path));
   const whole = (entry: ManifestEntry): SourceRef => ({ schemaVersion: SOURCE_REF_SCHEMA, repository: manifest.repository, commit: manifest.commit, path: entry.path, blob: entry.blob, startLine: 1, endLine: 1, startByte: 0, endByte: 0 });
   const fact = (entry: ManifestEntry): FileFact => ({ path: entry.path, status: entry.status, role: entry.role, language: entry.language, indexed: entry.contentSha256 !== null, ref: whole(entry) });
@@ -61,7 +67,7 @@ export function graphFacts(options: { graph: Graph; manifest: Manifest; read: Re
     return served.get(name) ?? [];
   };
   const facts: RepositoryFacts = {
-    repository: manifest.repository, commit: manifest.commit,
+    repository: manifest.repository, commit: manifest.commit, graphDigest: graph.info().digest,
     file: (path) => { const entry = entries.get(path); return entry ? fact(entry) : null; },
     named(name) {
       if (!names) { names = new Map(); for (const entry of manifest.entries) { const last = entry.path.split('/').at(-1)!; const list = names.get(last); if (list) list.push(entry.path); else names.set(last, [entry.path]); } }
@@ -72,6 +78,18 @@ export function graphFacts(options: { graph: Graph; manifest: Manifest; read: Re
       let at = path;
       while (!entries.has(at)) { const next = moves.get(at); if (next === undefined || seen.has(at)) return null; seen.add(at); at = next; }
       return at === path ? null : at;
+    },
+    previousPaths(path) {
+      if (!entries.has(path)) return [];
+      const seen = new Set([path]);
+      const queue = [path];
+      for (let cursor = 0; cursor < queue.length; cursor++) {
+        for (const previous of predecessors.get(queue[cursor]!) ?? []) if (!seen.has(previous) && !entries.has(previous)) {
+          seen.add(previous);
+          queue.push(previous);
+        }
+      }
+      return queue.slice(1).sort(compare);
     },
     wasDeleted: (path) => !entries.has(path) && deleted.has(path),
     symbol(name) {

@@ -47,6 +47,8 @@ export interface SchemaFinding {
   schema: Side;
   what: string;
   consumer: { symbol: string; ref: SourceRef; kind: 'statement' | 'field' | 'view' | 'trigger' | 'migration'; role: ColumnUse['role'] | null; text: string | null };
+  /** SQLite cannot return any row from this SELECT on the stated schema. The caller's fallback is separate. */
+  queryResult?: 'no-rows-query-error';
   definition: SourceRef | null;
   routes: RouteReach[];
   /** Guards of those routes that rest on the consumer: a break here changes who is let in or refused. */
@@ -508,7 +510,9 @@ export async function schemaImpact(base: ImpactSide, candidate: ImpactSide, opti
       if (!view) { unread += 1; continue; }
       for (const guard of view.guards) if (guard.places.some((place) => overlaps(place, draft.consumer.ref)) || (guard.functions.includes(draft.consumer.symbol) && draft.consumer.role !== 'set' && draft.consumer.role !== 'insert')) decides.push({ method: route.method, path: route.path, workflow: view.workflow, guard: guard.text, basis: guard.basis, ref: guard.ref });
     }
-    findings.push({ id: digestOf([draft.class, draft.changes, draft.worker, draft.schema, draft.what, lowSpan(draft.consumer.ref)]).slice(7, 19), ...draft, routes, decides });
+    const queryResult = draft.class === 'definite' && draft.consumer.kind === 'statement' && /^SELECT\b/i.test(draft.consumer.text ?? '')
+      ? 'no-rows-query-error' as const : null;
+    findings.push({ id: digestOf([draft.class, draft.changes, draft.worker, draft.schema, draft.what, lowSpan(draft.consumer.ref)]).slice(7, 19), ...draft, ...(queryResult ? { queryResult } : {}), routes, decides });
   }
   findings.sort((a, b) => FINDING_CLASSES.indexOf(a.class) - FINDING_CLASSES.indexOf(b.class) || Number(b.decides.length > 0) - Number(a.decides.length > 0) || (lowSpan(a.consumer.ref) < lowSpan(b.consumer.ref) ? -1 : lowSpan(a.consumer.ref) > lowSpan(b.consumer.ref) ? 1 : a.id < b.id ? -1 : 1));
   if (cuts) out.gaps.push({ code: 'not-followed', detail: `the routes of ${cuts} findings were not followed to the end`, ref: null });
@@ -527,7 +531,7 @@ export async function schemaImpact(base: ImpactSide, candidate: ImpactSide, opti
   else if (breaks('candidate', 'candidate')) sequence.push('Do not release this: the new Worker does not fit the new schema. Fix the definite findings first.');
   else if (!breaks('base', 'candidate')) sequence.push('Apply the migration first. No definite break was found for the Worker that is running now.', 'Deploy the new Worker.', 'If the Worker is put back, the schema can stay: no definite break was found for the old Worker on it.');
   else if (!breaks('candidate', 'base')) sequence.push('Deploy the new Worker first. No definite break was found for it on the schema that is there now.', 'Apply the migration when no old Worker is left. The old Worker breaks on the new schema.', 'After the migration, going back to the old Worker is not safe.');
-  else sequence.push('No order of these two steps is safe: the old Worker breaks on the new schema, and the new Worker breaks on the old one.', 'Release 1: add the new name beside the old one, copy the rows, and write both.', 'Release 2: read the new name only. Until here the Worker can be put back.', 'Release 3: remove the old name, when no Worker that reads it is left.');
+  else sequence.push('Both mixed Worker and schema combinations break. Rehearse the intermediate schemas and restore on a disposable copy before scheduling a release.', 'Expand with both shapes and reconcile a restartable backfill and dual writes.', 'Switch reads while keeping the earlier shape current throughout the rollback window.', 'Remove the earlier shape after each supported Worker and rollback target fits the final schema.');
   if (out.changes.length && findings.some((item) => item.class === 'unknown' || item.class === 'unsupported')) sequence.push('Some statements or migrations could not be judged. Read the unknown and unsupported findings before relying on this order.');
 
   if (out.untold.length) sequence.push(`The SQL of ${out.untold.length} calls is not written where it can be read. Nothing was compared for them.`);
